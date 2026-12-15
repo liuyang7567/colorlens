@@ -1,0 +1,198 @@
+/* The image and inspector have independent heights, so neither leaves a blank panel. */
+html[data-workbench-theme] #photo-workspace .workbench-grid {
+  gap: var(--space-3);
+  border: 0;
+  background: transparent;
+}
+
+html[data-workbench-theme] #photo-workspace :is(.image-panel, .roi-panel, .results-panel) {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+}
+
+html[data-workbench-theme] #photo-workspace .roi-panel {
+  box-shadow: var(--shadow-panel);
+}
+
+#photo-workspace .studio-commandbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--field);
+}
+
+#photo-workspace .studio-commandbar :is(.studio-mode, .studio-view-controls) {
+  padding: 0;
+  border: 0;
+}
+
+#photo-workspace .studio-mode { flex-wrap: wrap; }
+
+#photo-workspace .studio-mode .tool {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#photo-workspace .studio-commandbar [aria-pressed="true"] {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--soft);
+}
+
+#photo-workspace .studio-view-controls .text-button {
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+#photo-workspace .studio-reference-actions {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-inline-start: auto;
+}
+
+#photo-workspace .studio-commandbar:has(#studio-comparison-mode[aria-pressed="true"]) .studio-reference-actions {
+  display: flex;
+}
+
+#photo-workspace .studio-reference-actions .studio-simulated {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#photo-workspace #studio-import-reference { min-height: 32px; }
+
+#photo-workspace .studio-zoom-controls,
+#photo-workspace .studio-zoom-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+#photo-workspace .studio-zoom-controls { flex-wrap: wrap; min-width: 0; }
+#photo-workspace .studio-zoom-step { font-variant-numeric: tabular-nums; }
+#photo-workspace :is(#zoom-label, #image-size) { font-size: 11px; }
+
+html[data-workbench-theme] #photo-workspace .studio-views {
+  grid-template-columns: minmax(0, var(--studio-left, 1fr)) 18px minmax(0, var(--studio-right, 1fr));
+}
+
+html[data-workbench-theme] #photo-workspace .image-panel:not(:fullscreen) .studio-views .image-stage {
+  height: clamp(250px, 39svh, 500px);
+}
+
+#photo-workspace .studio-pane h3 {
+  min-height: 32px;
+  padding-inline: var(--space-3);
+  border-bottom: 2px solid transparent;
+}
+
+#photo-workspace .studio-pane-primary h3 {
+  border-bottom-color: var(--brand-secondary);
+  font-weight: 700;
+}
+
+#photo-workspace .studio-divider:focus-visible { outline-offset: -2px; }
+
+#photo-workspace .image-caption {
+  flex-wrap: wrap;
+  min-height: 30px;
+  gap: var(--space-1) var(--space-3);
+  font-size: 12px;
+}
+
+#photo-workspace .studio-legend,
+#photo-workspace .studio-legend > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+#photo-workspace .studio-legend > span { gap: var(--space-1); }
+#photo-workspace .studio-legend .legend-outline { margin: 0; }
+#photo-workspace #image-filename { min-width: 0; }
+#photo-workspace .image-tip { padding: var(--space-1) var(--space-2); font-size: 12px; }
+
+#photo-workspace .roi-list { max-height: 225px; }
+#photo-workspace .roi-item { min-height: 42px; padding-block: var(--space-1); }
+#photo-workspace .roi-subtitle { margin-top: 2px; }
+#photo-workspace .inspector-width { padding-block: var(--space-1) var(--space-2); }
+
+/* Give near-white and near-black measurements a visible boundary and a separate label surface. */
+#photo-workspace :is(.table-swatch, .roi-swatch, #selected-swatch) {
+  border: 1px solid var(--muted);
+}
+
+#photo-workspace :is(.table-swatch, #selected-swatch) { width: 18px; height: 18px; }
+#photo-workspace .studio-sample-chip { color: var(--ink); }
+#photo-workspace .studio-color-point::before { outline: 1px solid var(--muted); }
+
+#photo-workspace .pair-swatches { height: 54px; border: 1px solid var(--line); }
+#photo-workspace .pair-swatches > span {
+  align-items: end;
+  box-shadow: inset 0 -22px var(--field);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 22px;
+}
+
+#photo-workspace .pair-swatches > span + span { border-inline-start: 1px solid var(--line); }
+#photo-workspace .bar-fill { background: var(--action); }
+#photo-workspace .bar-value { color: var(--ink); }
+#photo-workspace .closest-eyebrow { color: var(--muted); }
+#photo-workspace .results-tabs { gap: var(--space-2) var(--space-4); flex-wrap: wrap; }
+
+@media (min-width: 991px) {
+  #photo-workspace .inspector-tab-content {
+    max-block-size: clamp(200px, 27svh, 330px);
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+  #photo-workspace .inspector-tab-content .roi-list {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 990px) {
+  #photo-workspace .studio-reference-actions { margin-inline-start: 0; }
+}
+
+@media (max-width: 640px) {
+  html[data-workbench-theme] #photo-workspace .workbench-grid { gap: var(--space-2); }
+  html[data-workbench-theme] #photo-workspace .image-panel:not(:fullscreen) .studio-views .image-stage {
+    height: clamp(140px, 26svh, 220px);
+  }
+
+  #photo-workspace .studio-pane h3 { padding-inline: var(--space-1); }
+  #photo-workspace :is(#photo-heading, #regions-heading, #results-heading) { scroll-margin-block-start: 116px; }
+  #photo-workspace .studio-commandbar :is(.tool, .text-button, #studio-import-reference, .studio-simulated),
+  #photo-workspace .image-toolbar :is(.tool, .icon-button, .fit-button),
+  #photo-workspace .results-tabs button {
+    min-height: 40px;
+  }
+
+  #photo-workspace .studio-zoom-step .icon-button { min-width: 40px; }
+  #photo-workspace .studio-zoom-controls .fit-button { margin-inline-start: 0; padding-inline: var(--space-1); }
+  #photo-workspace #image-filename { max-width: 100%; }
+  #photo-workspace .roi-list { max-height: 240px; }
+}
+
+@media (max-width: 360px) {
+  #analysis-view:has(#photo-workspace:not([hidden])) .heading-actions { gap: var(--space-1); }
+  #analysis-view:has(#photo-workspace:not([hidden])) .heading-actions :is(#export-top, .mode-switch button) {
+    padding-inline: var(--space-2);
+  }
+}

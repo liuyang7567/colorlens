@@ -1,0 +1,62 @@
+.capture-entry-panel{padding:24px;margin:24px 0}.capture-entry-panel h2,.capture-review-section h2{font-size:19px}.capture-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:20px 0}.capture-review-card{padding:20px;min-width:0}.capture-review-card h3{font-size:16px;margin:0 0 8px}.capture-review-card img{display:block;width:100%;max-height:400px;object-fit:contain;background:#eef3f9;border-radius:6px;margin-bottom:15px}.capture-review-card textarea{width:100%;margin:10px 0}.capture-entry-panel label{display:block}.capture-entry-panel input,.capture-entry-panel select{max-width:100%}.capture-review-section{margin:26px 0}.capture-preview-banner{padding:10px 18px;background:#e8effb;color:#304f7c;border-bottom:1px solid #ceddf3;font-size:12px}.capture-review-card label input{margin-right:8px}@media(max-width:800px){.capture-review-grid{grid-template-columns:1fr}.capture-entry-panel{padding:18px}}
+.capture-entry-panel .cloud-actions{align-items:flex-end}.capture-entry-panel .cloud-actions>label{flex:1 1 20rem;margin-bottom:0}.capture-entry-panel .cloud-actions>.button{height:40px;align-self:flex-end}
+.capture-helper-settings { margin:12px 0; font-size:14px; color:#315476; }
+.capture-helper-settings summary { cursor:pointer; padding-block:7px; }
+.capture-entry-panel > #capture-open { width:100%; min-height:46px; margin-top:8px; }
+.capture-entry-panel > .capture-guide-link { width:100%; margin-top:8px; }
+html[data-workbench-theme] #glasses-page .capture-layout { grid-template-columns:minmax(260px,.84fr) minmax(0,1.28fr); }
+html[data-workbench-theme] #glasses-page .capture-entry-panel { padding:18px; color:var(--ink); }
+html[data-workbench-theme] #glasses-page .capture-entry-panel h2 { margin-bottom:12px; }
+html[data-workbench-theme] .capture-helper-settings { color:var(--muted); margin-block:8px; }
+html[data-workbench-theme] .capture-helper-settings summary { display:flex; min-height:36px; align-items:center; }
+.capture-helper-settings #capture-open { margin-top:10px; }
+.capture-entry-panel :is(#capture-record,#capture-connect) { width:100%; min-height:46px; margin-top:8px; }
+.capture-entry-panel #capture-create-entry { margin-block:4px; width:100%; }
+html[data-workbench-theme] #glasses-page .capture-observation { background:var(--lift); color:var(--ink); border:1px solid var(--line); border-radius:9px; }
+html[data-workbench-theme] #glasses-page .capture-observation-heading span { color:var(--muted); }
+@media (min-width:641px) and (max-width:980px) {
+  html[data-workbench-theme] #glasses-page .capture-layout { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:640px) {
+  html[data-workbench-theme] #glasses-page .capture-layout:not(:has(#capture-observation-image:not([hidden]))) { flex-direction:column; }
+}
+#capture-draft-protection{padding:20px;margin:16px 0;font-size:14px;line-height:1.7;overflow-wrap:anywhere}#capture-draft-protection summary{font-size:16px;font-weight:600;cursor:pointer}#capture-draft-protection>label{display:flex;align-items:flex-start;gap:10px;margin:16px 0}#capture-draft-protection input[type=checkbox]{width:18px;height:18px;flex:0 0 18px;margin:3px 0 0}#capture-draft-protection .cloud-status{font-size:13px;line-height:1.8}#capture-draft-records article{padding:14px;margin:12px 0}#capture-draft-records button{margin:4px 8px 4px 0}@media(max-width:600px){#capture-draft-protection{padding:15px}#capture-draft-protection .cloud-actions{align-items:stretch;flex-direction:column}}
+
+html[data-workbench-theme] #glasses-page .capture-layout { grid-template-columns:minmax(245px,.64fr) minmax(0,1.46fr); }
+html[data-workbench-theme] #glasses-page .capture-observation { padding:12px; min-width:0; }
+#glasses-page .capture-observation-stage { position:relative; background:var(--stage); border-radius:var(--radius-control); }
+#glasses-page[data-preview-waiting] .capture-observation-stage::after {
+  content:""; position:absolute; inset:auto auto 4px 2%; width:25%; height:2px;
+  pointer-events:none; border-radius:4px; background:var(--spectrum);
+}
+#glasses-page .capture-console-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; margin-block:8px; }
+#capture-observation-source,#capture-preview-feedback { margin:0; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+#capture-device-state { display:inline-flex; gap:6px; align-items:center; }
+#capture-device-state::before { content:""; width:8px; height:8px; flex-shrink:0; border-radius:50%; background:var(--muted); }
+#capture-device-state[data-phase="live"]::before { background:var(--green); }
+#capture-device-state:is([data-phase="waiting"],[data-phase="opening"],[data-phase="starting"])::before { background:var(--warning); }
+#capture-device-state:is([data-phase="error"],[data-phase="disconnected"])::before { background:var(--error); }
+.capture-strip { border-block-start:1px solid var(--line); margin-top:8px; }
+.capture-strip h3 { margin:0; font-size:14px; }
+.capture-thumbnails { display:flex; align-items:center; gap:7px; overflow:auto; padding:4px 2px; min-height:43px; color:var(--muted); font-size:12px; }
+.capture-thumbnails button {
+  flex:0 0 76px; display:grid; padding:3px; gap:3px; color:var(--ink);
+  border:1px solid var(--line); border-radius:var(--radius-control); background:var(--paper);
+}
+.capture-thumbnails button[aria-pressed="true"] { border-color:var(--green); background:var(--soft); }
+.capture-thumbnails img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:4px; }
+.capture-save-feedback { display:grid; grid-template-columns:minmax(0,1fr) minmax(120px,2fr); align-items:center; gap:8px; margin-block:8px; }
+.capture-save-feedback progress { width:100%; accent-color:var(--green); }
+@media (prefers-reduced-motion:no-preference) {
+  html[data-motion="full"][data-motion-visible="true"] #capture-device-state:is([data-phase="opening"],[data-phase="starting"])::before { animation:capture-connecting 1s ease-in-out infinite alternate; }
+  html[data-motion="full"][data-motion-visible="true"] #glasses-page[data-preview-waiting] .capture-observation-stage::after { animation:colorlens-scan 920ms ease-in-out infinite alternate; }
+  html[data-motion="full"] .capture-thumbnail-arrival { animation:colorlens-card-arrive var(--motion-normal) var(--easing-enter) both; }
+  html[data-motion="full"] .capture-thumbnails button { transition:background var(--motion-fast) var(--easing-standard), border-color var(--motion-fast) var(--easing-standard); }
+}
+@keyframes capture-connecting { from { opacity:.4; } to { opacity:1; } }
+@media (max-width:980px) {
+  html[data-workbench-theme] #glasses-page .capture-layout { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:640px) {
+  .capture-save-feedback { grid-template-columns:minmax(0,1fr); }
+}

@@ -1,0 +1,157 @@
+html[data-workbench-theme] #notebook-dashboard .dashboard-columns {
+  grid-template-columns:minmax(0,1fr) minmax(252px, .36fr);
+  gap:var(--space-5);
+}
+.dashboard-main,.dashboard-rail {
+  display:grid;
+  min-width:0;
+  gap:var(--space-4);
+}
+html[data-workbench-theme] #notebook-dashboard .dashboard-rail .dashboard-tools {
+  grid-area:auto;
+}
+html[data-workbench-theme] #notebook-dashboard .workspace-overview :is(.recent-experiment,.overview-start) {
+  border-radius:var(--radius-panel);
+  box-shadow:var(--shadow-panel);
+}
+.dashboard-progress,.dashboard-activity { border-radius:var(--radius-panel); }
+.dashboard-progress {
+  padding:14px 20px 17px;
+}
+.dashboard-progress h2,.dashboard-activity h2 {
+  margin:0;
+  color:var(--ink);
+  font-size:15px;
+  font-weight:650;
+}
+html[data-workbench-theme] #notebook-dashboard .dashboard-progress .notebook-stats {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:var(--space-3);
+  margin:0;
+  padding:11px 0 10px;
+}
+html[data-workbench-theme] #notebook-dashboard .dashboard-progress .notebook-stats > div {
+  display:flex;
+  grid-column:auto;
+  flex-wrap:wrap;
+  gap:2px 7px;
+  align-items:baseline;
+  background:none;
+  border-radius:0;
+}
+html[data-workbench-theme] #notebook-dashboard .dashboard-progress .notebook-stats strong {
+  font-family:inherit;
+  font-size:clamp(20px,2.3vw,30px);
+  font-weight:650;
+  line-height:1.15;
+  font-variant-numeric:tabular-nums;
+}
+html[data-workbench-theme] #notebook-dashboard .notebook-entry-row {
+  padding-block:13px;
+}
+html[data-workbench-theme] #notebook-dashboard .entry-row-main {
+  gap:4px;
+}
+.dashboard-progress-track {
+  position:relative;
+  block-size:5px;
+  overflow:hidden;
+  border-radius:6px;
+  background:var(--line);
+}
+.dashboard-progress-track[data-has-experiments] {
+  background:color-mix(in srgb,var(--spectrum-fuji-morning) 39%,var(--line));
+}
+.dashboard-progress-track > span {
+  display:block;
+  inline-size:100%;
+  block-size:100%;
+  border-radius:inherit;
+  background:var(--green);
+  transform:scaleX(var(--dashboard-complete,0));
+  transform-origin:left center;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-motion=full] .dashboard-progress-track > span {
+    transition:transform var(--spectral-overlay-open) var(--spectral-ease-out);
+  }
+}
+.dashboard-activity h2 {
+  padding:15px 16px 13px;
+  border-bottom:1px solid var(--line);
+}
+.dashboard-activity-message {
+  margin:0;
+  padding:17px 16px;
+  color:var(--muted);
+  font-size:13px;
+}
+.dashboard-timeline {
+  margin:0;
+  padding:6px 8px 9px;
+  list-style:none;
+}
+.dashboard-timeline li {
+  --timeline-point:var(--green);
+  position:relative;
+}
+.dashboard-timeline li:has([data-status=complete]) { --timeline-point:var(--success); }
+.dashboard-timeline li:not(:last-child)::after {
+  content:"";
+  position:absolute;
+  inset:22px auto -22px 13px;
+  inline-size:1px;
+  background:var(--line);
+  pointer-events:none;
+}
+.dashboard-timeline-action {
+  display:grid;
+  position:relative;
+  inline-size:100%;
+  min-block-size:51px;
+  align-content:center;
+  gap:3px;
+  padding:7px 7px 7px 27px;
+  border:1px solid transparent;
+  border-radius:var(--spectral-control-radius);
+  text-align:left;
+  color:var(--ink);
+  background:transparent;
+}
+.dashboard-timeline-action::before {
+  content:"";
+  position:absolute;
+  inset:17px auto auto 9px;
+  z-index:1;
+  inline-size:7px;
+  block-size:7px;
+  border:1px solid var(--paper);
+  border-radius:50%;
+  background:var(--timeline-point);
+  box-shadow:0 0 0 1px var(--timeline-point);
+}
+.dashboard-timeline-action:is(:hover,:focus-visible) {
+  border-color:var(--line);
+  background:var(--lift);
+}
+.dashboard-timeline-action strong { overflow-wrap:anywhere; font-size:13px; }
+.dashboard-timeline-action > span {
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px 8px;
+  color:var(--muted);
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+}
+.dashboard-timeline-action time:empty { display:none; }
+@media (max-width:900px) {
+  html[data-workbench-theme] #notebook-dashboard .dashboard-columns {
+    grid-template-columns:minmax(0,1fr);
+    gap:var(--space-4);
+  }
+}
+@media (max-width:540px) {
+  .dashboard-progress { padding-inline:12px; }
+  html[data-workbench-theme] #notebook-dashboard .dashboard-progress .notebook-stats > div { display:grid; }
+}

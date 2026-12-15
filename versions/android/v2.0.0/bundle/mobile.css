@@ -1,0 +1,81 @@
+/* Touch layout. No scale transform is applied to the image or numeric input. */
+html.phone {--phone-paper:#fff;--phone-line:#dce5eb;--phone-ink:#192e41;--phone-sub:#54687c;--phone-wash:#f1f5f9;--phone-accent:#125eaa;--phone-chosen:#e3f0ff;scroll-padding:65px 0 90px;-webkit-tap-highlight-color:transparent}
+html.phone[data-workbench-theme=dark]{--phone-paper:#142433;--phone-line:#314656;--phone-ink:#e5eff6;--phone-sub:#a7bccc;--phone-wash:#1b3141;--phone-accent:#94ccff;--phone-chosen:#214667;color-scheme:dark}
+.phone :is(.phone-menu,.phone-dock,.phone-panes,.phone-brand,.phone-licenses) button,.phone .phone-brand{border:0;padding:0;margin:0;background:none;box-shadow:none;color:inherit;font:inherit;cursor:pointer;letter-spacing:0}
+.phone .phone-brand{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--phone-ink);font-size:16px;line-height:1}
+.phone-brand img{width:29px;height:29px}.phone-brand small{letter-spacing:.015em;color:var(--phone-sub);font-size:12px;font-weight:550}
+.phone .phone-dock{position:fixed;z-index:150;inset:auto 0 0;background:var(--phone-paper);padding:6px 8px;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--phone-line);box-shadow:0 -3px 16px #18364d09;gap:2px}
+.phone :is(.phone-dock,.phone-menu) .phone-tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--phone-sub);font-size:12px;font-weight:550;min-height:51px;line-height:1.15;border-radius:13px;transition:background-color .13s ease}
+.phone .phone-tool :is(svg,.phone-symbol){width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;display:grid;place-items:center;font-size:16px}
+.phone .phone-tool[aria-current=page],.phone .phone-tool:active{color:var(--phone-accent);background:var(--phone-chosen);font-weight:670}
+.phone #lab-menu.phone-menu{position:fixed;inset:auto 0 0;margin:auto auto 0;max-width:600px;max-height:min(90dvh,660px);width:100%;padding:16px 18px 22px;border-radius:24px 24px 0 0;background:var(--phone-paper);color:var(--phone-ink);border:none;overflow:auto;overscroll-behavior:contain}
+.phone #lab-menu::backdrop,.phone .phone-licenses::backdrop{background:#0c233d73;backdrop-filter:blur(3px)}
+.phone .phone-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.phone #lab-menu h2{font-size:20px;margin:0}
+.phone #lab-menu p{font-size:13px;color:var(--phone-sub);line-height:1.7;margin:16px 2px 3px}
+.phone #lab-menu :is(.phone-head button,.license-link),.phone .phone-licenses button{font-size:14px;min-height:42px;padding:0 6px;color:var(--phone-accent)}
+.phone .phone-licenses pre{overflow-wrap:anywhere;white-space:pre-wrap;font-size:12px;line-height:1.55}
+.phone .phone-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.phone #lab-menu .phone-tool{background:var(--phone-wash);color:var(--phone-ink);font-size:14px;min-height:75px;gap:9px}
+.phone #lab-menu .phone-tool svg{color:var(--phone-accent);width:22px;height:22px}
+.phone #lab-menu .phone-tool:active{background:var(--phone-chosen)}
+html.phone :is(.mobile-nav,.topbar .breadcrumb,.topbar #desktop-db,.topbar .privacy-label,.topbar #workspace-network){display:none!important}
+html.phone .topbar{min-height:54px!important;height:54px!important;display:flex!important;align-items:center;justify-content:space-between;gap:5px!important;padding-inline:14px!important}
+html.phone .topbar .topbar-right{margin-inline-start:auto;min-width:0;gap:5px}
+html.phone .topbar .topbar-right>button{min-width:40px;min-height:40px}
+html.phone .app-shell main{padding-bottom:95px!important;min-width:0}
+html.phone .toast{bottom:80px!important;max-width:calc(100vw - 24px);overflow-wrap:anywhere}
+html.phone :is(input:not([type=checkbox],[type=radio],[type=range]),select,textarea){min-width:0;max-width:100%;font-size:15px;line-height:1.42;min-height:42px}
+html.phone :is(dialog[open],.panel,.backup-panel,form,fieldset,.tool-page,main>section){min-width:0;overflow-wrap:anywhere}
+html.phone dialog[open]{max-width:calc(100vw - 20px);max-height:92dvh;overflow-y:auto}
+html.phone .phone-panes{display:flex;justify-content:space-between;gap:5px;padding:5px 6px;background:var(--phone-wash)}
+html.phone .phone-panes button{flex:1;min-height:36px;font-size:13px;border-radius:8px;color:var(--phone-sub);font-weight:550}
+html.phone .phone-panes button[aria-pressed=true]{background:var(--phone-paper);color:var(--phone-accent);box-shadow:0 1px 4px #132b4333}
+html.phone #photo-workspace .image-panel:not([data-pane=both]) .studio-views{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important}
+html.phone #photo-workspace .image-panel:is([data-pane=primary],[data-pane=reference]) #studio-divider,html.phone #photo-workspace .image-panel[data-pane=primary] #studio-reference,html.phone #photo-workspace .image-panel[data-pane=reference] .studio-pane-primary{display:none!important}
+html.phone #photo-workspace .image-panel:not([data-pane=both]) .studio-pane{grid-column:1!important;grid-row:1!important;width:100%}
+html.phone #photo-workspace .image-panel[data-pane] .image-stage{touch-action:none}
+html.phone #photo-workspace .image-panel:not(:fullscreen) .studio-views .image-stage{height:clamp(185px,60vw,360px)}
+html.phone #photo-workspace #specimen-canvas{touch-action:none}
+html.phone #photo-workspace .image-panel:not(:fullscreen)[data-pane=both] .studio-views .image-stage{height:clamp(142px,38vw,290px)}
+html.phone #photo-workspace .image-panel:fullscreen .image-stage{height:calc(100dvh - 155px)!important}
+html.phone #photo-workspace .studio-commandbar .panel-actions{gap:5px;align-items:center}
+html.phone #photo-workspace .studio-commandbar .panel-actions button{white-space:nowrap;min-width:0;padding-inline:8px}
+html.phone #notebook-dashboard .notebook-heading h1{font-size:25px;letter-spacing:-.045em}
+html.phone #notebook-dashboard .notebook-heading{margin-bottom:16px}
+html.phone #notebook-dashboard :is(.overview-start,.recent-experiment){border-radius:16px;min-height:136px}
+html.phone #notebook-dashboard .notebook-tabs button{min-height:42px;padding-inline:10px}
+html.phone #notebook-dashboard .recent-optic{display:block;opacity:.82}
+html.phone #notebook-dashboard .notebook-heading-actions .button{min-height:44px}
+html.phone .button{min-height:40px}
+html.phone .app-shell main :is(.table-scroll,.table-wrap,.data-table-wrap,.matrix-wrap){overscroll-behavior-inline:contain;scrollbar-width:thin}
+html.phone :is(#note-backup-dialog,#research-settings,.guide-chapter,.dialog-description) p{overflow-wrap:anywhere}
+html.phone.typing .phone-dock{display:none}
+@media(max-width:370px){
+ .phone-brand small{display:none}
+ html.phone .topbar{padding-inline:9px!important}
+ html.phone #photo-workspace .studio-commandbar .panel-actions button{font-size:12px;padding-inline:5px}
+ html.phone #analysis-view .heading-actions{flex-wrap:wrap}
+}
+@media(max-height:480px){
+ html.phone .phone-dock{padding-block:2px}
+ html.phone .phone-dock .phone-tool{flex-direction:row;min-height:41px;gap:8px}
+ html.phone .topbar{position:relative!important;min-height:44px!important;height:44px!important}
+ html.phone #lab-menu .phone-grid{grid-template-columns:repeat(3,1fr)}
+ html.phone #photo-workspace .image-panel:not(:fullscreen) .studio-views .image-stage{height:65dvh}
+}
+@media(min-width:1101px){html.phone .phone-dock{position:static;width:100%;order:10}html.phone .phone-brand{display:none}}
+@media screen{body.cloud-report{padding:12px!important;max-width:100vw;overflow-wrap:anywhere}body.cloud-report .no-print{display:flex;flex-wrap:wrap;gap:6px}body.cloud-report .no-print p{width:100%}body.cloud-report .no-print button{min-height:44px;margin:0}body.cloud-report #report-record img{max-width:100%}}
+html.phone .phone-tool :is(svg,.phone-symbol){position:static!important;inset:auto!important;transform:none!important;opacity:1!important;display:block!important;color:inherit;text-align:center;line-height:21px;flex:none;margin:0!important}
+html.phone .phone-tool .phone-symbol{letter-spacing:1px;width:30px}
+html.phone #equipment-page .equipment-week-controls{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px}
+html.phone #equipment-page .equipment-week-controls input{width:100%}
+html.phone #equipment-page .equipment-week-controls .equipment-week-actions{display:flex;flex-wrap:wrap;gap:8px}
+html.phone #notebook-editor :is(input,textarea),html.phone #photo-workspace :is(input,textarea){scroll-margin-block:100px}
+html.phone #photo-workspace #results-section,html.phone #photo-workspace #workbench-inspector{scroll-margin-top:54px}
+html.phone #notebook-editor :is(.note-inline-image,.note-attachment) img{height:auto;object-fit:contain}
+html.phone #photo-workspace .studio-commandbar .panel-actions #import-button{min-height:44px}
+html.phone .spectral-date input[type=date],html.phone input[type=date]{font-size:13px;min-width:114px}
+html.phone .spectral-date-trigger{padding-inline:5px}
+html.phone .phone-tool .phone-symbol{line-height:20px;font-size:13px;letter-spacing:1px;display:flex!important;align-items:center;justify-content:center}
+html.phone .phone-tool:active{transform:scale(.97)}
+@media(max-width:400px){html.phone .profile-strip{flex-wrap:wrap}html.phone .equipment-week-controls label{min-width:0!important}}
