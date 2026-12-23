@@ -1,0 +1,307 @@
+{
+  "analysis_type": "photo",
+  "parameters": {
+    "inset": 0.1,
+    "min_pixels": 400,
+    "clip_warning": 0.05
+  },
+  "rois": [
+    {
+      "id": "R1",
+      "label": "对照组",
+      "role": "control",
+      "x": 191,
+      "y": 410,
+      "w": 68,
+      "h": 180
+    },
+    {
+      "id": "R2",
+      "label": "样本 2",
+      "role": "sample",
+      "x": 438,
+      "y": 410,
+      "w": 68,
+      "h": 180
+    },
+    {
+      "id": "R3",
+      "label": "样本 3",
+      "role": "sample",
+      "x": 685,
+      "y": 410,
+      "w": 68,
+      "h": 180
+    },
+    {
+      "id": "R4",
+      "label": "样本 4",
+      "role": "sample",
+      "x": 932,
+      "y": 410,
+      "w": 68,
+      "h": 180
+    },
+    {
+      "id": "R5",
+      "label": "样本 5",
+      "role": "sample",
+      "x": 1179,
+      "y": 410,
+      "w": 68,
+      "h": 180
+    }
+  ],
+  "control_id": "R1",
+  "results": [
+    {
+      "id": "R1",
+      "label": "对照组",
+      "role": "control",
+      "sample_bounds": [
+        197,
+        428,
+        253,
+        572
+      ],
+      "pixels": 8064,
+      "delta_e": 0,
+      "status": "ok",
+      "warnings": [],
+      "rgb": [
+        169,
+        114,
+        75
+      ],
+      "hsv": [
+        24.894,
+        55.621,
+        66.275
+      ],
+      "lab": [
+        52.92713,
+        17.34044,
+        30.21297
+      ],
+      "spread": 0.9042,
+      "clipped": 0,
+      "dark": 0,
+      "sharpness": 45.237
+    },
+    {
+      "id": "R2",
+      "label": "样本 2",
+      "role": "sample",
+      "sample_bounds": [
+        444,
+        428,
+        500,
+        572
+      ],
+      "pixels": 8064,
+      "delta_e": 9.2477,
+      "status": "ok",
+      "warnings": [],
+      "rgb": [
+        183,
+        138,
+        86
+      ],
+      "hsv": [
+        32.165,
+        53.005,
+        71.765
+      ],
+      "lab": [
+        60.70935,
+        10.87404,
+        34.27158
+      ],
+      "spread": 0.8886,
+      "clipped": 0,
+      "dark": 0,
+      "sharpness": 44.953
+    },
+    {
+      "id": "R3",
+      "label": "样本 3",
+      "role": "sample",
+      "sample_bounds": [
+        691,
+        428,
+        747,
+        572
+      ],
+      "pixels": 8064,
+      "delta_e": 20.0211,
+      "status": "ok",
+      "warnings": [],
+      "rgb": [
+        206,
+        173,
+        111
+      ],
+      "hsv": [
+        39.158,
+        46.117,
+        80.784
+      ],
+      "lab": [
+        72.33456,
+        3.85637,
+        36.20166
+      ],
+      "spread": 1.0035,
+      "clipped": 0,
+      "dark": 0,
+      "sharpness": 43.249
+    },
+    {
+      "id": "R4",
+      "label": "样本 4",
+      "role": "sample",
+      "sample_bounds": [
+        938,
+        428,
+        994,
+        572
+      ],
+      "pixels": 8064,
+      "delta_e": 20.7123,
+      "status": "ok",
+      "warnings": [],
+      "rgb": [
+        208,
+        176,
+        115
+      ],
+      "hsv": [
+        39.355,
+        44.712,
+        81.569
+      ],
+      "lab": [
+        73.35082,
+        3.48281,
+        35.45277
+      ],
+      "spread": 1.0021,
+      "clipped": 0,
+      "dark": 0,
+      "sharpness": 45.421
+    },
+    {
+      "id": "R5",
+      "label": "样本 5",
+      "role": "sample",
+      "sample_bounds": [
+        1185,
+        428,
+        1241,
+        572
+      ],
+      "pixels": 8064,
+      "delta_e": 28.6422,
+      "status": "ok",
+      "warnings": [],
+      "rgb": [
+        230,
+        209,
+        151
+      ],
+      "hsv": [
+        44.051,
+        34.348,
+        90.196
+      ],
+      "lab": [
+        84.30843,
+        -1.03813,
+        31.44722
+      ],
+      "spread": 1.1315,
+      "clipped": 0,
+      "dark": 0,
+      "sharpness": 44.34
+    }
+  ],
+  "matrix": [
+    [
+      0,
+      9.2477,
+      20.0211,
+      20.7123,
+      28.6422
+    ],
+    [
+      9.2477,
+      0,
+      10.9373,
+      11.684,
+      19.9815
+    ],
+    [
+      20.0211,
+      10.9373,
+      0,
+      0.8485,
+      9.4145
+    ],
+    [
+      20.7123,
+      11.684,
+      0.8485,
+      0,
+      8.5807
+    ],
+    [
+      28.6422,
+      19.9815,
+      9.4145,
+      8.5807,
+      0
+    ]
+  ],
+  "closest": {
+    "ids": [
+      "R3",
+      "R4"
+    ],
+    "labels": [
+      "样本 3",
+      "样本 4"
+    ],
+    "delta_e": 0.8485
+  },
+  "simulated": true,
+  "image": {
+    "filename": "SIMULATED-tubes.png",
+    "width": 1440,
+    "height": 900,
+    "sha256": "f13d44b7d5bce0b611a93b6f6922bb781ef4166bcd05287f02309c7e5ab4c691",
+    "has_icc_profile": false,
+    "color_interpretation": "浏览器 sRGB Canvas"
+  },
+  "algorithm": "browser-srgb-lab-de00-1",
+  "provenance": "浏览器 sRGB Canvas 解码与计算，未由云端重新测量；含 ICC 的图像可能与旧 Python 版不同。",
+  "disclaimer": "照片只支持同图相对颜色比较，不能替代吸光度，不估计浓度、酶活性或统计显著性；非临床用途。",
+  "quality_method": "未在真实实验照片上验证的工程阈值，不自动剔除像素。",
+  "assay": {
+    "id": "generic",
+    "name": "通用颜色比较",
+    "category": "通用工具",
+    "principle": "同一照片中的相对颜色比较",
+    "wavelength": null,
+    "reference": "ColorLens V0.1 图像分析内核",
+    "source_url": "https://scikit-image.org/docs/stable/api/skimage.color.html",
+    "note": "RGB、Lab、ΔE00 是图像指标；不能由此推出吸光度或浓度。",
+    "photo_allowed": true,
+    "instrument_allowed": false,
+    "preferred_path": "photo",
+    "direction": "increasing",
+    "species": "不适用",
+    "verified_on": "2026-10-19",
+    "validation": "方法资料已核对；本软件尚未完成真实试剂盒适配验证",
+    "concentration_enabled": false
+  }
+}

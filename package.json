@@ -1,0 +1,95 @@
+{
+  "name": "colorlens-desktop",
+  "productName": "镜析 ColorLens",
+  "version": "2.5.0",
+  "private": true,
+  "description": "镜析 ColorLens · 图像显色分析与科研实验工作台（Windows 桌面版）",
+  "main": "shell/main.cjs",
+  "scripts": {
+    "ui": "node engine/scripts/build.mjs",
+    "start": "npm run ui && electron .",
+    "build": "node scripts/build.mjs",
+    "build:dir": "node scripts/build.mjs --dir",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "44.5.1",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "cn.colorlens.desktop",
+    "productName": "镜析 ColorLens",
+    "copyright": "ColorLens Desktop",
+    "artifactName": "ColorLens-Setup-${version}-win64.${ext}",
+    "asar": true,
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "toolsets": {
+      "nsis": "1.2.1"
+    },
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "shell/**",
+      "bundle/**",
+      "engine/src/**",
+      "engine/migrations/*.sql",
+      "engine/scripts/local-db.mjs",
+      "assets/icon.ico",
+      "package.json"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "ColorLens",
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": true,
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "镜析 ColorLens",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ]
+    },
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "runtime",
+        "filter": [
+          "ffmpeg.exe",
+          "mediamtx.exe",
+          "licenses/**",
+          "whisper/ggml-base-q5_1.bin",
+          "whisper/Release/whisper-cli.exe",
+          "whisper/Release/ggml*.dll",
+          "whisper/Release/whisper.dll"
+        ]
+      }
+    ]
+  }
+}

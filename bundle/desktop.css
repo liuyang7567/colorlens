@@ -1,0 +1,13 @@
+#workspace-network,.topbar .privacy-label{display:none!important}
+#desktop-db{font:inherit;font-size:13px;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 11px;color:#145b58;background:#e3f4ef;border:1px solid #bdded7;border-radius:9px;cursor:pointer}
+#desktop-db:hover{background:#d4ede7}
+#desktop-db svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7}
+[data-workbench-theme=dark] #desktop-db{color:#afe6dc;background:#173a3e;border-color:#31585b}
+#note-backup-dialog .desktop-panel{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.desktop-panel div{flex:1 1 360px}.desktop-panel p{line-height:1.75;margin:6px 0 0;font-size:14px}
+#note-import-legacy{display:none!important}
+@media(max-width:1100px){#desktop-db{font-size:12px;padding:0 8px}.mobile-nav{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:760px){#desktop-db{display:none}}
+
+/* Programmatic route focus keeps keyboard navigation without a focus ring around the heading on launch. */
+#analysis-view .page-heading h1[tabindex="-1"]:focus {outline:none;box-shadow:none}

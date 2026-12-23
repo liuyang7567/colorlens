@@ -1,0 +1,101 @@
+html[data-workbench-theme] {
+  --spectral-ocean: #286d75;
+  --plum-ember: #96637e;
+  --fuji-morning: #87adc3;
+  --sage-horizon: #8eaa95;
+  --low-tide: #5d9b9e;
+  --lantern-dusk: #74779c;
+  --spectral-welcome: linear-gradient(126deg,#edf7f6 0%,#e1ecef 29%,#cbc9df 49%,#afc5cb 63%,#e3edef 85%);
+}
+html[data-workbench-theme="dark"] {
+  --spectral-welcome: linear-gradient(126deg,#1a303d 0%,#23494f 29%,#413957 49%,#2e555a 63%,#1d333e 85%);
+}
+.liquid-surface-parent { position:relative; isolation:isolate; }
+.liquid-surface-slot {
+  position:absolute; inset:0; z-index:-1;
+  display:block; pointer-events:none; border-radius:inherit; overflow:clip;
+}
+.liquid-dock { display:inline-flex; flex:none; align-items:center; align-self:center; }
+#ai-page .ai-help-trigger { min-block-size:44px; padding-inline:12px; }
+html[data-workbench-theme="light"] [data-glass-material="spectral"] { --glass-tint:#d9eef0; }
+.liquid-surface-slot[data-glass-host]:not([data-glass-ready]) {
+  background:color-mix(in srgb,var(--paper) 63%,transparent);
+  backdrop-filter:blur(8px);
+}
+.liquid-surface-slot[data-glass-material="crystal"]:not([data-glass-ready]) {
+  background:color-mix(in srgb,var(--soft) 77%,transparent);
+  backdrop-filter:blur(2px);
+}
+.liquid-welcome-card { position:absolute; inset:0; }
+html[data-workbench-theme] #notebook-dashboard :is(.recent-experiment,.overview-start) {
+  background:var(--spectral-welcome); overflow:clip; border-radius:20px;
+}
+html[data-workbench-theme] .sidebar .nav-button[aria-current="page"] {
+  color:var(--ink);
+  background:var(--soft);
+}
+html[data-workbench-theme] .sidebar .nav-button[aria-current="page"] .liquid-surface-slot {
+  border:1px solid color-mix(in srgb,var(--focus) 36%,transparent);
+}
+html[data-workbench-theme] .topbar.liquid-surface-parent {
+  position:sticky; top:0;
+  background:color-mix(in srgb,var(--rail-surface) 85%,transparent);
+}
+html[data-workbench-theme] .mobile-nav.liquid-surface-parent { position:fixed; }
+html[data-workbench-theme] :is(.image-toolbar,.studio-mode,.ai-search-row,.snapshot-library-controls,.inventory-purchase-filters).liquid-surface-parent {
+  border:1px solid color-mix(in srgb,var(--focus) 19%,var(--line));
+  border-radius:13px;
+  padding:8px;
+}
+html[data-workbench-theme] .capture-entry-panel.liquid-surface-parent { border-radius:17px; }
+#ai-page .ai-entry-panel > label.liquid-surface-parent { padding:8px; border-radius:12px; }
+#ai-page .liquid-ai-entry-search #ai-entry-search {
+  block-size:100%;
+  min-block-size:0;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+#ai-page .liquid-ai-entry-search [data-glass-host]:focus-within {
+  outline:2px solid var(--focus);
+  outline-offset:2px;
+}
+#ai-page .liquid-ai-entry-search [data-glass-drop][aria-hidden="true"] { visibility:hidden; }
+.liquid-task-choice { margin-block:12px; max-inline-size:100%; }
+.liquid-task-select > button > span:first-of-type { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.liquid-notices { max-inline-size:min(350px, 88vw); }
+.liquid-notices ol { display:grid; max-block-size:260px; overflow:auto; gap:6px; margin:7px 0; padding:0; list-style:none; }
+.liquid-notices li { display:grid; grid-template-columns:auto minmax(0,1fr); gap:9px; overflow-wrap:anywhere; }
+.liquid-notices time { font-variant-numeric:tabular-nums; opacity:.76; }
+.liquid-error { color:var(--error); }
+.notebook-update-day {
+  margin:0;
+  padding:8px 16px;
+  border-block-start:1px solid var(--line);
+  background:var(--field);
+  color:var(--muted);
+  font-size:12px;
+  font-weight:650;
+}
+html[data-motion="full"] #notebook-dashboard .workspace-tool:active { transform:scale(.985); }
+@media (prefers-reduced-motion:no-preference) and (min-width:861px) {
+  html[data-motion="full"] :is(.sidebar,.app-shell) { transition:width 220ms var(--easing-standard), margin-inline-start 220ms var(--easing-standard); }
+}
+@media (max-width:860px) {
+  html[data-workbench-theme] .topbar .liquid-dock { flex-shrink:0; }
+  .liquid-dock > [data-glass-host] { overflow:clip; }
+  #ai-page :is(.liquid-ai-entry-search,.liquid-task-choice) {
+    overflow:clip;
+    overflow-clip-margin:6px;
+  }
+  html[data-workbench-theme] .topbar .breadcrumb { font-size:11px; }
+}
+@media (max-width:360px) {
+  html[data-workbench-theme] .topbar { gap:4px; padding-inline:8px; }
+  html[data-workbench-theme] .topbar .topbar-right { gap:3px; min-width:0; }
+  html[data-workbench-theme] .topbar .cloud-account-button { max-width:62px; }
+  #analysis-view .heading-actions { flex-wrap:wrap; }
+}

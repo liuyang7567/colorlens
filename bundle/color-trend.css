@@ -1,0 +1,19 @@
+#color-trend{padding:24px;margin-top:28px;border:1px solid var(--spectral-line);border-radius:var(--spectral-panel-radius);background:var(--spectral-panel)}#color-trend h2{font-size:23px;line-height:1.5;margin:0 0 12px}#color-trend h3{font-size:17px;margin:24px 0 12px}#color-trend p{line-height:1.85;margin:10px 0 16px}#color-trend .cloud-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:18px 0}#color-trend .cloud-actions .button{height:auto;min-height:40px;align-self:flex-end;padding:10px 14px;line-height:1.5;font-size:13px;white-space:normal}#color-trend .cloud-actions label{flex:0 1 220px;max-width:100%;margin:0;font-size:13px;line-height:1.6}#color-trend input,#color-trend select{max-width:100%;width:100%;font-size:13px}#color-trend input[type=file]{padding:8px}#color-trend canvas{border:1px solid var(--spectral-line);border-radius:var(--spectral-control-radius)}#color-trend .color-exports{padding:16px;background:var(--spectral-field);border-radius:var(--spectral-control-radius)}#color-plate-result table{border-collapse:separate;border-spacing:3px;width:auto;min-width:0}#color-plate-result td{min-width:38px;border-radius:4px;font-size:12px;text-align:center}#color-log{font-variant-numeric:tabular-nums}@media(max-width:600px){#color-trend{padding:16px}#color-trend h2{font-size:20px}#color-trend .cloud-actions label{flex-basis:100%}#color-trend .cloud-actions .button{flex:1 1 125px}#color-trend .color-exports{padding:12px}#color-trend .cloud-warning{font-size:12px}}
+
+#color-trend .color-chart-viewport {
+  max-width:800px;
+  border:1px solid var(--spectral-line);
+  border-radius:var(--spectral-panel-radius);
+  background:var(--spectral-field);
+}
+#color-chart { width:100%; height:auto; }
+#color-chart text { fill:var(--spectral-ink); font-size:12px; }
+#color-chart .color-chart-axis { stroke:var(--spectral-line); }
+#color-chart [data-mark=color-raw] { --trace:var(--spectral-color-raw); }
+#color-chart [data-mark=color-adjusted] { --trace:var(--spectral-color-adjusted); }
+#color-chart polyline { fill:none; stroke:var(--trace); stroke-width:2.5; pointer-events:none; }
+#color-chart polyline[data-mark=color-adjusted] { stroke-dasharray:6 4; }
+#color-chart circle { stroke:var(--trace); fill:var(--spectral-field); cursor:pointer; }
+#color-chart circle[data-mark=color-adjusted] { fill:var(--trace); }
+#color-chart g:is(:hover,[data-chart-selected]) circle { stroke-width:3; }
+#color-trend #color-chart-empty { margin:0; padding:14px; color:var(--muted,#50646e); }
