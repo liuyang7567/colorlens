@@ -1,0 +1,12 @@
+node_modules/
+release/
+runtime/*.exe
+runtime/whisper/
+tests/windows/accept-*/
+tests/windows/flow-*/
+*.sqlite*
+*.db
+.env*
+*.log
+*.tgz
+verify-vnext*.json

@@ -1,7 +1,7 @@
 {
   "name": "colorlens-desktop",
-  "productName": "镜析 ColorLens",
-  "version": "2.5.0",
+  "productName": "镜析 ColorLens · Flow 预览",
+  "version": "3.0.0-preview.1",
   "private": true,
   "description": "镜析 ColorLens · 图像显色分析与科研实验工作台（Windows 桌面版）",
   "main": "shell/main.cjs",
@@ -17,8 +17,8 @@
     "electron-builder": "26.15.3"
   },
   "build": {
-    "appId": "cn.colorlens.desktop",
-    "productName": "镜析 ColorLens",
+    "appId": "cn.colorlens.desktop.flowpreview",
+    "productName": "镜析 ColorLens · Flow 预览",
     "copyright": "ColorLens Desktop",
     "artifactName": "ColorLens-Setup-${version}-win64.${ext}",
     "asar": true,
@@ -68,7 +68,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "镜析 ColorLens",
+      "shortcutName": "镜析 ColorLens · Flow 预览",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "installerLanguages": [

@@ -5,9 +5,9 @@ const fs = require('node:fs');
 const root=path.join(__dirname,'..');
 const address='colorlens://local/';
 const icon=path.join(root,'assets','icon.ico');
-app.setName('镜析 ColorLens');
-app.setAppUserModelId('cn.colorlens.desktop');
-if(!app.commandLine.hasSwitch('user-data-dir'))app.setPath('userData',path.join(app.getPath('appData'),'ColorLensDesktop'));
+app.setName('镜析 ColorLens · Flow 预览');
+app.setAppUserModelId('cn.colorlens.desktop.flowpreview');
+if(!app.commandLine.hasSwitch('user-data-dir'))app.setPath('userData',path.join(app.getPath('appData'),'ColorLensFlowPreview3'));
 const profile=app.getPath('userData');
 const workspaceDirectory=path.join(profile,'Lab');
 const database=path.join(workspaceDirectory,'workspace.sqlite');
@@ -128,7 +128,7 @@ async function start(){
   configureTransport();installMenu();
   ipcMain.handle('lab:backup',event=>{if(event.sender===main.webContents&&event.senderFrame===main.webContents.mainFrame&&local(event.senderFrame.url))return backup();});
   const {maximized,...bounds}=windowState();
-  main=new BrowserWindow({...bounds,minWidth:900,minHeight:600,show:false,icon,backgroundColor:'#f5f8fa',title:'镜析 ColorLens · Windows 桌面版',webPreferences:{...preferences,preload:path.join(__dirname,'preload.cjs')}});
+  main=new BrowserWindow({...bounds,minWidth:900,minHeight:600,show:false,icon,backgroundColor:'#f5f8fa',title:'镜析 ColorLens 3 · 隔离预览',webPreferences:{...preferences,preload:path.join(__dirname,'preload.cjs')}});
   guard(main);
   main.once('ready-to-show',()=>{if(maximized)main.maximize();main.show();});
   main.on('close',event=>{
@@ -142,7 +142,7 @@ async function start(){
     if(answer===1)event.preventDefault();
   });
   main.on('closed',()=>{for(const win of BrowserWindow.getAllWindows())win.destroy();});
-  await main.loadURL(address+'#analysis');
+  await main.loadURL(address);
 }
 if(!app.requestSingleInstanceLock())app.quit();
 else{

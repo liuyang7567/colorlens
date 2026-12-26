@@ -6,7 +6,7 @@ export function mountDesktop(){
   text('.privacy-label','实验数据保存在本机');
   text('.workspace-label span','LOCAL');
   text('.tiny-label','本机实验库');
-  text('.notebook-footer span:last-child','Windows V2.5.0 · 本机保存 · 非临床用途');
+  text('.notebook-footer span:last-child','Windows 3.0 预览 · 隔离库 · 非临床用途');
   text('#notebook-guide-dialog .guide-warning','仅在此 Windows 用户下保存。实验库和导出文件未加密，请妥善保管。请定期备份至其他磁盘。历史与哈希不能替代电子签名。');
   text('#note-backup-import','导入镜析 ZIP 为新副本');
   text('#export-dialog .saved-path-label > span','本机记录位置');
