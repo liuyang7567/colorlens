@@ -10,6 +10,7 @@
   };
   const validThemes = new Set(["dark", "light", "system", "auto"]);
   const validNavModes = new Set(["auto", "expanded", "collapsed"]);
+  const recentRouteKey = "recent-route";
   const defaultSchedule = {lightAt:"07:00", darkAt:"19:00"};
   const validTime = /^([01]\d|2[0-3]):[0-5]\d$/;
   const isTime = value => typeof value === "string" && validTime.test(value);
@@ -19,6 +20,42 @@
   let navMode;
   let schedule;
   let timer;
+
+  function validRoute(value) {
+    if (typeof value !== "string") return null;
+    const route = value.startsWith("#") ? value.slice(1) : value;
+    if (/^(?:notebook|analysis|project-workbench|templates|snapshots|backup|guide|settings)$/.test(route)) return route;
+    if (/^(?:entry|analysis|snapshot)\/[0-9a-f]{32}$/.test(route)) return route;
+    if (/^(?:samples|equipment)\/[0-9a-f]{32}$/.test(route)) return route;
+    if (/^inventory\/(?:lot|purchase)\/[0-9a-f]{32}$/.test(route)) return route;
+    return null;
+  }
+
+  function rememberRoute() {
+    const route = validRoute(location.hash);
+    if (route) storage.set(recentRouteKey, route);
+  }
+
+  function restoreRecentRoute() {
+    const current = validRoute(location.hash);
+    const recent = validRoute(storage.get(recentRouteKey));
+    if (!recent || (current && current !== "analysis")) return;
+    if (current !== recent) window.history.replaceState(null, "", "#" + recent);
+  }
+
+  for (const method of ["pushState", "replaceState"]) {
+    const original = window.history[method];
+    if (typeof original !== "function") continue;
+    window.history[method] = function (...args) {
+      const result = original.apply(this, args);
+      rememberRoute();
+      return result;
+    };
+  }
+  window.addEventListener("hashchange", rememberRoute);
+  window.addEventListener("popstate", rememberRoute);
+  restoreRecentRoute();
+  rememberRoute();
 
   function readPreferences() {
     const storedTheme = storage.get("theme");

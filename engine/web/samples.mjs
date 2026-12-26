@@ -27,11 +27,12 @@ export function mountSamples(){
   document.querySelector('main').append(page);
   const navigation=button('样本与冻存',()=>window.ColorLensNotebook.openPage('samples').catch(error=>toast(error.message,true)));navigation.className='nav-button';navigation.id='nav-samples';navigation.dataset.view='samples';element('nav-archive').before(navigation);
   const mobile=button('样本与冻存',navigation.onclick);mobile.dataset.view='samples';document.querySelector('.mobile-nav').append(mobile);
-  let workspace='private',settings=null,listing=null,current=null,context=null,dirty=false,noteSerial=0;
+  let workspace='private',settings=null,listing=null,current=null,context=null,dirty=false,noteSerial=0,viewSerial=0;
   let mapSerial=0;
   const status=value=>{element('samples-status').textContent=value;};
   const teamInput=()=>({team_id:workspace==='private'?null:workspace});
   const canWrite=()=>listing&&['owner','editor'].includes(listing.role);
+  const isCurrent=token=>token===viewSerial&&!page.hidden;
   const mayReplace=async invoker=>!page.inert&&(!dirty||await confirmWorkspaceAction(page,'放弃未提交输入',
     '样本与冻存中有尚未提交的输入。确认后将放弃这些输入。',invoker))&&!page.inert;
   const run=workspaceAction(page,error=>{status(error.message);toast(error.message,true);});
@@ -45,7 +46,7 @@ export function mountSamples(){
     }
   }
   function resetDetails(){current=null;dirty=false;for(const id of ['sample-detail','sample-create-form','sample-box-form'])element(id).hidden=true;element('sample-events').replaceChildren();element('sample-note-links').replaceChildren();markCurrentSample();}
-  async function refreshList(signal){
+  async function refreshList(signal,token=viewSerial){
     const target=element('sample-list'), count=element('sample-count');
     const query=element('sample-query').value.trim(), filter=element('sample-status-filter').value;
     count.setAttribute('role','status');
@@ -55,6 +56,7 @@ export function mountSamples(){
     try {
       const result=await request('/api/samples/list',{...teamInput(),q:query,status:filter},{signal});
       signal?.throwIfAborted();
+      if(!isCurrent(token))return false;
       listing=result;
     } catch(error) {
       if(!signal?.aborted)count.textContent='样本列表未能载入。';
@@ -91,12 +93,14 @@ export function mountSamples(){
     for(const box of listing.boxes)select.append(option(box.id,`${box.freezer} / ${box.rack} / ${box.name} · ${box.rows}×${box.columns}`));
     if(listing.boxes.some(box=>box.id===selected))select.value=selected;
     else if(listing.boxes.length===1)select.value=listing.boxes[0].id;
-    await renderMap(signal);
+    await renderMap(signal,token);
+    return isCurrent(token);
   }
-  async function renderMap(signal){
+  async function renderMap(signal,token=viewSerial){
     const ticket=++mapSerial,target=element('sample-map'),description=element('sample-map-description');
     const id=element('sample-map-box').value;
     target.parentElement.hidden=true;target.replaceChildren();target.removeAttribute('aria-busy');
+    if(!isCurrent(token))return false;
     if(!id){
       description.textContent=listing.boxes.length?'选择冻存盒查看孔位。':canWrite()?'新增冻存盒后，可在位图中直接选择空位登记样本。':'此空间暂无冻存盒。';
       return;
@@ -107,7 +111,7 @@ export function mountSamples(){
     try {data=await request('/api/samples/box',{id},{signal});signal?.throwIfAborted();}
     catch(error){if(ticket===mapSerial&&!signal?.aborted)description.textContent='读取盒位失败。'+error.message;return;}
     finally {if(ticket===mapSerial)target.removeAttribute('aria-busy');}
-    if(ticket!==mapSerial || element('sample-map-box').value!==id)return;
+    if(ticket!==mapSerial || !isCurrent(token) || element('sample-map-box').value!==id)return false;
     const {box,occupants}=data,bySlot=new Map(occupants.map(sample=>[sample.slot,sample]));
     const free=box.rows*box.columns-occupants.length,writable=canWrite(),cells=[];
     target.style.gridTemplateColumns=`repeat(${box.columns},minmax(76px,1fr))`;
@@ -131,6 +135,7 @@ export function mountSamples(){
     }
     target.replaceChildren(...cells);target.parentElement.hidden=false;
     markCurrentSample();
+    return true;
   }
   element('sample-map').addEventListener('keydown',event=>{
     const start=event.target.closest('button[data-slot]');
@@ -150,10 +155,12 @@ export function mountSamples(){
     }
   });
   async function open(id,signal){
+    const token=++viewSerial;
 
     if(id)resetDetails();
     const result=await request('/api/samples',undefined,{signal});
     signal?.throwIfAborted();
+    if(!isCurrent(token))return;
     settings=result;
     const select=element('sample-workspace');select.replaceChildren();for(const item of settings.workspaces)select.append(option(item.team_id??'private',item.name));
     for(const prefix of ['sample-create','sample-edit']){const target=element(prefix+'-kind'),value=target.value;target.replaceChildren(...settings.kinds.map(kind=>option(kind,kind)));if(settings.kinds.includes(value))target.value=value;}
@@ -162,19 +169,20 @@ export function mountSamples(){
     if(id){
       const sample=await request('/api/samples/detail',{id},{signal});
       signal?.throwIfAborted();
+      if(!isCurrent(token))return;
       workspace=sample.team_id??'private';
       select.value=workspace;
-      await refreshList(signal);
+      if(!await refreshList(signal,token))return;
       signal?.throwIfAborted();
-      await showSample(sample,signal);
+      await showSample(sample,signal,token);
       return;
     }
     select.value=workspace;
     if(!dirty){
       const previous=current?.id;
-      await refreshList(signal);
+      if(!await refreshList(signal,token))return;
       signal?.throwIfAborted();
-      if(previous)await loadSample(previous,signal);
+      if(previous)await loadSample(previous,signal,token);
     }
     signal?.throwIfAborted();
     status(dirty?'尚有未提交的输入，请保存或主动取消。':'样本台账已读取；不会自动下载原件或导出文件。');
@@ -183,13 +191,15 @@ export function mountSamples(){
     dirty=false;element('sample-create-form').reset();element('sample-create-unit').value='µL';fillLocations();element('sample-create-box').value=boxId??'';element('sample-create-slot').value=slot;element('sample-create-form').hidden=false;element('sample-box-form').hidden=true;element('sample-create-consent-label').hidden=workspace==='private';element('sample-create-consent').required=workspace!=='private';element('sample-create-form').scrollIntoView({block:'start'});
     element('sample-create-code').focus({preventScroll:true});
   }
-  async function loadSample(id,signal){
+  async function loadSample(id,signal,token=viewSerial){
     const value=await request('/api/samples/detail',{id},{signal});
     signal?.throwIfAborted();
-    await showSample(value,signal);
+    if(!isCurrent(token))return;
+    await showSample(value,signal,token);
   }
   function actionVisibility(){const action=element('sample-action').value;for(const [id,visible] of [['sample-action-quantity-label',['consume','add','correct'].includes(action)],['sample-action-location',action==='move'],['sample-action-metadata',action==='edit']]){element(id).hidden=!visible;for(const input of element(id).querySelectorAll('input,select,textarea'))input.disabled=!visible;}element('sample-action-quantity').required=['consume','add','correct'].includes(action);element('sample-action-quantity-label').firstChild.textContent=(action==='correct'?'校正后的总余量':'本次变化量')+'（'+(current?.unit??'')+'）';}
-  async function showSample(value,signal){
+  async function showSample(value,signal,token=viewSerial){
+    if(!isCurrent(token))return false;
     current=value;dirty=false;element('sample-create-form').hidden=element('sample-box-form').hidden=true;element('sample-detail').hidden=false;element('sample-detail-title').textContent=value.code+' · '+value.name;element('sample-detail-summary').textContent=`${value.workspace} · ${value.quantity} ${value.unit} · ${value.status==='active'?'使用中':'已归档'} · 修订 ${value.revision} · 编号与单位固定`;
     element('sample-detail-title').tabIndex=-1;
     markCurrentSample();
@@ -198,34 +208,43 @@ export function mountSamples(){
     const write=['owner','editor'].includes(value.role);element('sample-action-form').hidden=!write;element('sample-aliquot-section').hidden=!write||value.status!=='active';element('sample-aliquot-section').open=false;element('sample-action-form').reset();element('sample-aliquot-form').reset();
     for(const key of ['name','kind','origin','batch','collected_on','notes'])element('sample-edit-'+key).value=value[key];fillLocations();element('sample-action-box').value=value.box_id??'';element('sample-action-slot').value=value.slot??'';
     const action=element('sample-action');for(const item of action.options)item.disabled=value.status==='archived'?item.value!=='restore':item.value==='restore';action.value=value.status==='archived'?'restore':'consume';actionVisibility();
-    const links=element('sample-note-links');links.replaceChildren();for(const note of value.linked_notes){const paragraph=node('p'),link=node('a',note.title+(note.deleted?'（回收站）':''));link.href='#entry/'+note.id;paragraph.append(link,button('解除我的关联',()=>run(async()=>{await request('/api/samples/link',{id:current.id,entry_id:note.id,active:false});await loadSample(current.id);refreshNotePanel();})));links.append(paragraph);}if(!value.linked_notes.length)links.append(node('p','本机尚未关联实验。无法读取其他人的实验关联。'));
+    const links=element('sample-note-links');links.replaceChildren();for(const note of value.linked_notes){const paragraph=node('p'),link=node('a',note.title+(note.deleted?'（回收站）':''));link.href='#entry/'+note.id;paragraph.append(link,button('解除我的关联',()=>run(async()=>{await request('/api/samples/link',{id:current.id,revision:current.revision,entry_id:note.id,active:false});await loadSample(current.id);refreshNotePanel();})));links.append(paragraph);}if(!value.linked_notes.length)links.append(node('p','本机尚未关联实验。无法读取其他人的实验关联。'));
     const events=element('sample-events');events.replaceChildren();for(const event of value.events){const article=node('article',undefined,'team-event');article.append(node('strong',`修订 ${event.revision} · ${actionNames[event.kind]} · ${event.delta} ${value.unit} → ${event.balance} ${value.unit}`),node('small',event.actor_name+' · '+event.owner.slice(0,8)+' · '+event.created_at),node('pre',event.reason));const details=node('details'),summary=node('summary','查看当时的资料与位置');details.append(summary,node('pre',JSON.stringify(event.data,null,2)));article.append(details);events.append(article);}
     await findNotes(signal);
     signal?.throwIfAborted();
+    if(!isCurrent(token))return false;
     element('sample-detail').scrollIntoView({block:'start'});
     status('样本与流水已读取；自己的实验关联不会向团队公开。');
+    return true;
   }
   async function findNotes(signal){
     const result=await request('/api/notebook?'+new URLSearchParams({q:element('sample-note-query').value,offset:'0'}),undefined,{signal});
     signal?.throwIfAborted();
     const select=element('sample-note-select');select.replaceChildren(option('','请选择自己的实验'));for(const entry of result.entries)select.append(option(entry.id,entry.data.title));if(context){if(![...select.options].some(item=>item.value===context.id))select.append(option(context.id,context.title));select.value=context.id;}
   }
-  async function afterMutation(sample){dirty=false;await refreshList();await showSample(sample);refreshNotePanel();}
+  async function afterMutation(sample,token=viewSerial){
+    if(!isCurrent(token))return;
+    dirty=false;
+    if(!await refreshList(undefined,token)||!isCurrent(token))return;
+    await showSample(sample,undefined,token);
+    if(isCurrent(token))refreshNotePanel();
+  }
   element('sample-workspace').onchange=async event=>{const select=event.currentTarget,selected=select.value;select.value=workspace;if(!await mayReplace(select))return;run(async()=>{workspace=selected;select.value=workspace;resetDetails();element('sample-map-box').value='';element('sample-query').value='';await refreshList();status('已切换空间，不会转移或共享原空间样本。');});};
   element('sample-refresh').onclick=async event=>{if(await mayReplace(event.currentTarget))run(async()=>{dirty=false;await open();});};element('sample-new').onclick=async event=>{if(await mayReplace(event.currentTarget))beginCreate();};
   element('sample-box-new').onclick=async event=>{if(!await mayReplace(event.currentTarget))return;dirty=false;element('sample-box-form').reset();element('sample-box-form').hidden=false;element('sample-create-form').hidden=true;element('sample-box-consent-label').hidden=workspace==='private';element('sample-box-consent').required=workspace!=='private';};
   for(const prefix of ['sample-box','sample-create'])element(prefix+'-cancel').onclick=async event=>{if(await mayReplace(event.currentTarget)){element(prefix+'-form').hidden=true;dirty=false;}};
-  element('sample-map-box').onchange=()=>run(renderMap);element('sample-filter-form').onsubmit=event=>{event.preventDefault();run(refreshList);};
-  element('sample-box-form').onsubmit=event=>run.submit(event,async()=>{const result=await request('/api/samples/box-create',{...teamInput(),freezer:element('sample-box-freezer').value,rack:element('sample-box-rack').value,name:element('sample-box-name').value,storage_condition:element('sample-box-condition').value,rows:Number(element('sample-box-rows').value),columns:Number(element('sample-box-columns').value),consent:element('sample-box-consent').checked});dirty=false;element('sample-box-form').hidden=true;await refreshList();element('sample-map-box').value=result.id;await renderMap();status('冻存盒已登记；保存条件是人工声明，不是实测温度。');});
-  element('sample-create-form').onsubmit=event=>run.submit(event,async()=>{const result=await request('/api/samples/create',{...teamInput(),code:element('sample-create-code').value,...readMetadata('sample-create'),unit:element('sample-create-unit').value,quantity:element('sample-create-quantity').value,...readLocation('sample-create'),consent:element('sample-create-consent').checked});await afterMutation(result);status('样本已登记；私人实验和原件没有被公开。');});
-  element('sample-action').onchange=actionVisibility;element('sample-action-form').onsubmit=event=>run.submit(event,async()=>{const result=await request('/api/samples/action',{id:current.id,revision:current.revision,action:element('sample-action').value,quantity:element('sample-action-quantity').value,...readMetadata('sample-edit'),...readLocation('sample-action'),reason:element('sample-action-reason').value});await afterMutation(result);status('流水已保存，原流水没有被覆盖。');});
-  element('sample-aliquot-form').onsubmit=event=>run.submit(event,async()=>{const result=await request('/api/samples/aliquot',{id:current.id,revision:current.revision,code:element('sample-aliquot-code').value,name:element('sample-aliquot-name').value,quantity:element('sample-aliquot-quantity').value,...readLocation('sample-aliquot'),reason:element('sample-aliquot-reason').value});await afterMutation(result);status('已原子分装：母样本扣量与子样本登记同时完成。');});
+  element('sample-map-box').onchange=()=>run(()=>renderMap());element('sample-filter-form').onsubmit=event=>{event.preventDefault();run(()=>refreshList());};
+  element('sample-box-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial;const result=await request('/api/samples/box-create',{...teamInput(),freezer:element('sample-box-freezer').value,rack:element('sample-box-rack').value,name:element('sample-box-name').value,storage_condition:element('sample-box-condition').value,rows:Number(element('sample-box-rows').value),columns:Number(element('sample-box-columns').value),consent:element('sample-box-consent').checked});if(!isCurrent(token))return;dirty=false;element('sample-box-form').hidden=true;if(!await refreshList(undefined,token)||!isCurrent(token))return;element('sample-map-box').value=result.id;await renderMap(undefined,token);if(isCurrent(token))status('冻存盒已登记；保存条件是人工声明，不是实测温度。');});
+  element('sample-create-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial;const result=await request('/api/samples/create',{...teamInput(),code:element('sample-create-code').value,...readMetadata('sample-create'),unit:element('sample-create-unit').value,quantity:element('sample-create-quantity').value,...readLocation('sample-create'),consent:element('sample-create-consent').checked});await afterMutation(result,token);if(isCurrent(token))status('样本已登记；私人实验和原件没有被公开。');});
+  element('sample-action').onchange=actionVisibility;element('sample-action-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial,target=current;if(!target)return;const result=await request('/api/samples/action',{id:target.id,revision:target.revision,action:element('sample-action').value,quantity:element('sample-action-quantity').value,...readMetadata('sample-edit'),...readLocation('sample-action'),reason:element('sample-action-reason').value});if(!isCurrent(token)||current!==target)return;await afterMutation(result,token);if(isCurrent(token))status('流水已保存，原流水没有被覆盖。');});
+  element('sample-aliquot-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial,target=current;if(!target)return;const result=await request('/api/samples/aliquot',{id:target.id,revision:target.revision,code:element('sample-aliquot-code').value,name:element('sample-aliquot-name').value,quantity:element('sample-aliquot-quantity').value,...readLocation('sample-aliquot'),reason:element('sample-aliquot-reason').value});if(!isCurrent(token)||current!==target)return;await afterMutation(result,token);if(isCurrent(token))status('已原子分装：母样本扣量与子样本登记同时完成。');});
   element('sample-detail-refresh').onclick=async event=>{if(await mayReplace(event.currentTarget))run(()=>loadSample(current.id));};element('sample-export').onclick=()=>run(async()=>{const archive=await request('/api/samples/archive',{id:current.id});saveBlob(new Blob([JSON.stringify(archive,null,2)],{type:'application/json'}),'ColorLens-sample-'+current.id+'.json');status('已主动导出此样本 JSON；不是整个空间备份。');});
-  element('sample-find-notes').onclick=()=>run(findNotes);element('sample-link-form').onsubmit=event=>run.submit(event,async()=>{const result=await request('/api/samples/link',{id:current.id,entry_id:element('sample-note-select').value,active:true});await showSample(result);refreshNotePanel();status('已建立仅自己可见的实验关联；未改变实验内容或样本余量。');});
+  element('sample-find-notes').onclick=()=>run(findNotes);element('sample-link-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial,target=current;if(!target)return;const result=await request('/api/samples/link',{id:target.id,revision:target.revision,entry_id:element('sample-note-select').value,active:true});if(!isCurrent(token)||current!==target)return;await showSample(result,undefined,token);if(isCurrent(token)){refreshNotePanel();status('已建立仅自己可见的实验关联；未改变实验内容或样本余量。');}});
   page.addEventListener('input',event=>{if(event.target.closest('form')&&!event.target.closest('#sample-filter-form')&&event.target.id!=='sample-note-query')dirty=true;});window.addEventListener('beforeunload',event=>{if(dirty||page.inert){event.preventDefault();event.returnValue='';}});
   const notePanel=node('section');notePanel.id='note-sample-links';element('note-template-binding').after(notePanel);
   async function renderNote(entry){const serial=++noteSerial;notePanel.replaceChildren(node('h3','关联样本（不会分享此实验）'));try{const result=await request('/api/samples/for-note',{entry_id:entry.id});if(serial!==noteSerial)return;for(const sample of result.samples)notePanel.append(button(sample.code+' · '+sample.name,()=>window.ColorLensNotebook.openPage('samples',sample.id).catch(error=>toast(error.message,true))));if(!result.samples.length)notePanel.append(node('p','尚未关联样本。'));}catch(error){if(serial===noteSerial)notePanel.append(node('p',error.message));}}
   function refreshNotePanel(){const entry=window.ColorLensNotebook.getEntry();if(entry)renderNote(entry);}
   const shortcut=button('关联样本',()=>run(async()=>{await window.ColorLensNotebook.flush();const entry=window.ColorLensNotebook.getEntry();context={id:entry.id,title:entry.data.title};element('sample-context').hidden=false;element('sample-context').textContent='正在关联自己的实验：'+context.title+'。选择样本后，在“仅我可见的实验关联”确认。';await window.ColorLensNotebook.openPage('samples');}));shortcut.id='note-link-sample';document.getElementById('note-tool-list').append(shortcut);
-  return {open,mayReplace,renderNote};
+  function leave(){viewSerial++;dirty=false;}
+  return {open,mayReplace,leave,renderNote};
 }

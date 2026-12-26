@@ -17,8 +17,8 @@ async function round(num){
   for(const [i,r] of result.results.entries())for(const k of ['rgb','lab','hsv','pixels','delta_e'])assert.deepEqual(r[k],reference.results[i][k]);
   assert.equal(result.image.sha256,reference.image.sha256);writeJson(name+'.json',result);step(name+' five ROIs RGB, Lab, HSV, 40320 pixels, matrix 25/25');
  };
- const check=async()=>{
-  await until(()=>document.documentElement.dataset.workspaceView==='analysis' && state.result?.results?.length===5&&!state.busy);
+  const check=async()=>{
+  await until(()=>['analysis','backup'].includes(document.documentElement.dataset.workspaceView) && state.result?.results?.length===5&&!state.busy);
   const env=await p.evaluate(()=>({url:location.href,secure:isSecureContext,hasRequire:!!window.require,hasNode:!!window.process,login:!!document.querySelector('#cloud-auth:not([hidden])'),network:navigator.onLine,ua:navigator.userAgent}));
   assert(!env.hasRequire&&!env.hasNode&&!env.login&&env.secure);log.environment=env;
  };

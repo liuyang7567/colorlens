@@ -216,3 +216,47 @@ html[data-workbench-theme] .command-results .optical-control {
   [data-optic]::before { forced-color-adjust:none; background:ButtonText; }
   :disabled[data-optic]::before { background:GrayText; }
 }
+
+/* Keep keyboard focus visible when optical feedback is present. */
+@media screen {
+  :where(
+    button:enabled,
+    a[href],
+    summary,
+    [role="button"],
+    [role="tab"],
+    [role="option"],
+    [role="menuitem"],
+    input:enabled,
+    select:enabled,
+    textarea:enabled,
+    [contenteditable="true"],
+    canvas
+  ):not([aria-disabled="true"],[tabindex="-1"]):focus-visible {
+    outline:3px solid var(--focus,var(--optic-accent,#126c74)) !important;
+    outline-offset:3px !important;
+  }
+}
+
+html[data-motion="reduced"] .spectral-hover-layer {
+  opacity:0 !important;
+  visibility:hidden !important;
+  transition:none !important;
+  animation:none !important;
+}
+html[data-motion="reduced"] [data-lens-light] {
+  background-image:none !important;
+  box-shadow:none !important;
+}
+@media (prefers-reduced-motion:reduce) {
+  .spectral-hover-layer {
+    opacity:0 !important;
+    visibility:hidden !important;
+    transition:none !important;
+    animation:none !important;
+  }
+  [data-lens-light] {
+    background-image:none !important;
+    box-shadow:none !important;
+  }
+}

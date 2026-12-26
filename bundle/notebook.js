@@ -4,7 +4,7 @@
   const notes = {entry: null, dirty: false, generation: 0, saving: null, timer: null, working: false, status: "", offset: 0, total: 0, historyOffset: 0, historyTotal: 0, listRequest: 0, analysisOwner: null, attachment: null, bodyFormat: null, bodyCursor: null};
   const fields = ["title", "date", "operator", "project", "kind", "template", "body", "purpose", "materials", "procedure", "results", "discussion"];
   const kinds = {course: "课程实验", research: "课题研究", general: "其他实验"};
-  let routing = false;
+  let navigation;
   let creatingNote = false;
   let viewRevision = 0;
   let pageLoad;
@@ -14,10 +14,73 @@
   const stamp = (value) => Number.isNaN(Date.parse(value)) ? String(value) : new Date(value).toLocaleString("sv-SE", {timeZone: "Asia/Shanghai", hour12: false});
   const writable = () => notes.entry && !notes.entry.deleted && notes.entry.data.status === "draft";
 
+  function workspaceForName(name) {
+    return {
+      samples: window.ColorLensSamples,
+      inventory: window.ColorLensInventory,
+      equipment: window.ColorLensEquipment,
+      "project-workbench": window.ColorLensProjectWorkbench
+    }[name] || null;
+  }
+
+  function workspaceForRoute(route) {
+    return workspaceForName(String(route || "").split("/")[0]);
+  }
+
+  function rejectHashNavigation(ticket) {
+    if (ticket.fromHash) setRoute(currentRoute);
+  }
+
+  async function prepareNavigation(targetName, ticket) {
+    const currentWorkspace = workspaceForName(document.documentElement.dataset.workspaceView) || workspaceForRoute(currentRoute);
+    if (currentWorkspace) {
+      const guard = currentWorkspace.mayLeave || currentWorkspace.mayReplace;
+      if (guard && !await guard()) {
+        rejectHashNavigation(ticket);
+        return false;
+      }
+      currentWorkspace.leave?.();
+    }
+
+    const plateReview = window.ColorLensPlateReview;
+    if (plateReview?.isOpen?.()) {
+      if (plateReview.mayLeave && !await plateReview.mayLeave()) {
+        rejectHashNavigation(ticket);
+        return false;
+      }
+      plateReview.leave?.();
+    }
+
+    const targetWorkspace = workspaceForName(targetName);
+    if (targetWorkspace && targetWorkspace !== currentWorkspace) {
+      const guard = targetWorkspace.mayLeave || targetWorkspace.mayReplace;
+      if (guard && !await guard()) {
+        rejectHashNavigation(ticket);
+        return false;
+      }
+      targetWorkspace.leave?.();
+    }
+    return ticket.current();
+  }
+
+  // Reserve the navigation before any await. A shared save still belongs to
+  // the old editor, but only the latest request may replace it or take focus.
+  function beginNavigation(fromHash = false) {
+    if (!fromHash && navigation?.fromHash && navigation.current()) setRoute(currentRoute);
+    const ticket = {
+      fromHash, hash: location.hash,
+      current: () => navigation === ticket && location.hash === ticket.hash,
+      onError: (error) => {if (ticket.current()) throw error;},
+    };
+    navigation = ticket;
+    return ticket;
+  }
+
   function setRoute(route) {
     currentRoute = route;
     if (location.hash === "#" + route) return;
-    window.history[routing ? "replaceState" : "pushState"](null, "", "#" + route);
+    window.history[navigation.fromHash ? "replaceState" : "pushState"](null, "", "#" + route);
+    navigation.hash = location.hash;
   }
 
   function readForm() {
@@ -124,8 +187,10 @@
     if (!files.length || notes.working || !writable()) return;
     if (files.some((file) => !/\.(jpe?g|png|webp)$/i.test(file.name) || !file.size || file.size > 20 * 1024 * 1024)) throw new Error("正文图片请选择 20 MB 以内的 JPEG、PNG 或 WebP 文件。");
     if (byId("note-rich-body").querySelectorAll("figure").length + files.length > 50) throw new Error("每条正文最多插入 50 张图片。");
+    const entryId = notes.entry.id;
+    const ticket = navigation;
     await flush();
-    if (notes.working || !writable()) return;
+    if (notes.entry?.id !== entryId || notes.working || !writable()) return;
     notes.working = true;
     lockEditor();
     let inserted = 0;
@@ -147,7 +212,7 @@
       if (inserted) {
         markDirty();
         await flush();
-        notes.bodyCursor?.element.focus();
+        if (ticket.current() && notes.entry?.id === entryId) notes.bodyCursor?.element.focus();
       }
     }
   }
@@ -188,12 +253,15 @@
         const request = {id: entryId, revision: notes.entry.revision, data: readForm()};
         saveStatus("正在保存到本机…", false, "working");
         let entry;
-        try {entry = await api("/api/notebook/save", request);}
-        catch (error) {
+        try {
+          const saved = await api("/api/notebook/save", request);
+          if (saved.id !== entryId) throw new Error("保存回执的实验编号不符。");
+          entry = saved;
+        } catch (error) {
           // A lost response may follow a committed save; compare every normalized field before acknowledging it.
           try {
             const current = await api("/api/notebook/entry/" + entryId);
-            if (window.ColorLensCloud.notebookDataMatches(current, request.data)) entry = current;
+            if (current.id === entryId && window.ColorLensCloud.notebookDataMatches(current, request.data)) entry = current;
           } catch {}
           if (!entry) {
             if (notes.entry?.id === entryId) saveStatus("未保存，请勿关闭 · " + error.message, true);
@@ -269,6 +337,7 @@
     byId("note-tags").value = entry.data.tags.join(", ");
     byId("note-editor-heading").textContent = entry.data.title;
     byId("note-editor-provenance").textContent = `创建于 ${stamp(entry.created_at)} · 记录 ${entry.id.slice(0, 8)}`;
+    byId("note-editor-provenance").title = entry.id;
     byId("note-event-text").value = entry.data.event_draft || "";
     renderBody();
     window.ColorLensTemplates.renderNote(entry);
@@ -280,6 +349,11 @@
 
   function view(name) {
     if(name!=='analysis') window.ColorLensLesson?.leaveForNavigation();
+    for (const [route, workspace] of Object.entries({samples:window.ColorLensSamples, inventory:window.ColorLensInventory, equipment:window.ColorLensEquipment})) {
+      if (name !== route) workspace?.leave?.();
+    }
+    if (name !== "project-workbench") window.ColorLensProjectWorkbench?.leave?.();
+    if (name !== "plate-review") window.ColorLensPlateReview?.leave?.();
     pageLoad?.abort();
     viewRevision++;
     byId("workspace-load-status").hidden = true;
@@ -309,19 +383,11 @@
     window.ColorLensResearch?.updateNavigation();
   }
 
-  async function enterPage(name, recordId, snapshotId) {
+  async function enterPage(name, recordId, snapshotId, ticket = beginNavigation()) {
     if (["ai", "teams", "collaboration", "glasses"].includes(name)) throw new Error("此功能在网页版提供。");
-    await flush();
-    if (recordId) {
-      const workspace = {samples: window.ColorLensSamples, inventory: window.ColorLensInventory, equipment: window.ColorLensEquipment}[name];
-      if (workspace) {
-        const requestedHash = location.hash;
-        if (!await workspace.mayReplace()) {
-          if (routing && location.hash === requestedHash) setRoute(currentRoute);
-          return {loaded: Promise.resolve()};
-        }
-      }
-    }
+    if (!await prepareNavigation(name, ticket)) return {};
+    await flush().catch(ticket.onError);
+    if (!ticket.current()) return {};
     if (name === "ai" && recordId && snapshotId) setRoute("ai/" + recordId + "/" + snapshotId);
     else setRoute(name === "snapshot" ? "snapshot/" + recordId : ["ai", "glasses", "samples", "inventory", "equipment", "collaboration"].includes(name) && recordId ? name + "/" + recordId : name);
     view(name);
@@ -399,7 +465,8 @@
       }
       const status = document.createElement("span");
       status.textContent = entry.data.status === "complete" ? "已完成" : "进行中";
-      detail.append(date, status);
+      detail.append(date, status, "记录 " + entry.id.slice(0, 8));
+      action.title = entry.id;
       action.append(title, detail);
       action.onclick = () => run(() => openEntry(entry.id));
       item.append(action);
@@ -444,8 +511,9 @@
     const recentOpen = byId("note-recent-open");
     byId("note-recent").hidden = !recent;
     recentOpen.onclick = recent ? () => run(() => openEntry(recent.id)) : null;
+    recentOpen.title = recent ? recent.id : "";
     byId("note-recent-title").textContent = recent ? recent.data.title : "";
-    byId("note-recent-meta").textContent = recent ? [recent.data.date, recent.data.project || kinds[recent.data.kind]].filter(Boolean).join(" · ") : "";
+    byId("note-recent-meta").textContent = recent ? [recent.data.date, recent.data.project || kinds[recent.data.kind], "记录 " + recent.id.slice(0, 8)].filter(Boolean).join(" · ") : "";
     notes.total = result.total;
     for (const [id, count] of [["note-total", result.counts.total], ["note-drafts", result.counts.draft], ["note-completed", result.counts.complete]]) {
       const metric = byId(id);
@@ -466,6 +534,10 @@
     byId("note-list").innerHTML = result.entries.length ? result.entries.map((entry) => `<button class="notebook-entry-row" data-entry="${entry.id}"><span class="entry-symbol" aria-hidden="true">${entry.data.kind === "research" ? "⌘" : "▤"}</span><span class="entry-row-main"><span class="entry-row-title">${escapeHtml(entry.data.title)}</span><span class="entry-row-description">${escapeHtml((bodyPreview(entry.data) || entry.data.purpose || "还没有正文，可以从计划或一个观察开始。").replace(/\s+/g, " ").slice(0, 100))}</span><span class="entry-row-tags">${entry.data.tags.slice(0, 4).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("")}</span></span><span class="entry-row-meta"><span>${escapeHtml(entry.data.project || kinds[entry.data.kind])}</span><small>${escapeHtml(entry.data.date)}</small></span><span class="entry-state ${entry.data.status}">${entry.deleted ? "回收站" : entry.data.status === "complete" ? "已完成" : "进行中"}</span><span class="entry-arrow" aria-hidden="true">↗</span></button>`).join("") : emptyList(query);
     let previousDay;
     list.querySelectorAll(".notebook-entry-row").forEach((row, index) => {
+      const id = result.entries[index].id;
+      const meta = row.querySelector(".entry-row-meta small");
+      meta.append(" · " + id.slice(0, 8));
+      meta.title = id;
       const day = stamp(result.entries[index].updated_at).slice(0, 10);
       if (day === previousDay) return;
       previousDay = day;
@@ -480,9 +552,12 @@
     byId("note-page-label").textContent = result.total ? `${notes.offset + 1}–${Math.min(notes.offset + 40, result.total)} / ${result.total}` : "";
   }
 
-  async function dashboard({focusSearch = false, loadInBackground = false} = {}) {
+  async function dashboard({focusSearch = false, loadInBackground = false} = {}, ticket = beginNavigation()) {
     if (notes.working) throw new Error("文件正在保存，请稍候。");
-    await flush();
+    if (!await prepareNavigation("notebook", ticket)) return;
+    await flush().catch(ticket.onError);
+    if (!ticket.current()) return;
+    if (notes.working) throw new Error("文件正在保存，请稍候。");
     notes.entry = null;
     byId("notebook-dashboard").hidden = false;
     byId("notebook-editor").hidden = true;
@@ -498,10 +573,16 @@
     else await listNotes();
   }
 
-  async function openEntry(entryId) {
+  async function openEntry(entryId, ticket = beginNavigation()) {
     if (notes.working) throw new Error("请等待当前文件保存完成。");
-    await flush();
-    notes.entry = await api("/api/notebook/entry/" + entryId);
+    await flush().catch(ticket.onError);
+    if (!ticket.current()) return;
+    const previous = notes.entry;
+    const entry = await api("/api/notebook/entry/" + entryId).catch(ticket.onError);
+    if (!ticket.current()) return;
+    if (notes.working || notes.dirty || notes.saving || notes.entry !== previous) throw new Error("当前笔记已变化，已保留当前内容。请重新打开目标实验。");
+    if (entry.id !== entryId || (previous?.id === entryId && entry.revision < previous.revision)) throw new Error("实验编号或版本不符，请重新打开。");
+    notes.entry = entry;
     byId("note-more-tools").open = false;
     notes.dirty = false;
     byId("notebook-dashboard").hidden = true;
@@ -514,7 +595,7 @@
   async function createNote() {
     if (notes.working || creatingNote) return;
     creatingNote = true;
-    const startView = viewRevision;
+    const ticket = beginNavigation();
     const controls = [...document.querySelectorAll("#note-new, #note-empty-new")];
     const labels = controls.map(button => button.textContent);
     for (const button of controls) {
@@ -522,14 +603,17 @@
       button.textContent = "正在新建…";
     }
     try {
-      await flush();
-      const entry = await api("/api/notebook/create", {data: {title: "未命名实验", date: localDate(), kind: "course"}});
-      if (startView !== viewRevision) {
+      await flush().catch(ticket.onError);
+      if (!ticket.current()) return;
+      const entry = await api("/api/notebook/create", {data: {title: "未命名实验", date: localDate(), kind: "course"}}).catch(ticket.onError);
+      if (!entry) return;
+      if (!ticket.current()) {
         toast("新实验已创建，可在“我的实验”中打开。");
-        if (currentRoute === "notebook") await listNotes();
+        if (currentRoute === "notebook" && byId("notebook-dashboard").querySelector("h1, h2")?.matches(":focus")) await listNotes();
         return;
       }
-      await openEntry(entry.id);
+      await openEntry(entry.id, ticket);
+      if (!ticket.current()) return;
       byId("note-title").focus();
       byId("note-title").select();
     } finally {
@@ -607,6 +691,11 @@
     byId("analysis-unlink").hidden = !linked;
   }
 
+  function markAnalysisNotesPending() {
+    const status = byId("analysis-status");
+    if (status) status.textContent = "当前分析草稿的备注有未保存修改。";
+  }
+
   function resetAnalysis() {
     clearRoiHistory();
     state.asset = null;
@@ -647,30 +736,34 @@
     window.ColorLensMethods.renderPath();
   }
 
-  async function showAnalysis(linked = true, review = false, entryId) {
+  async function showAnalysis(linked = true, review = false, entryId, ticket = beginNavigation()) {
     await window.ColorLensDemoReady;
+    if (!ticket.current()) return false;
     window.ColorLensLesson?.leaveForNavigation();
     if (state.busy || notes.working) throw new Error("请等待当前操作完成。");
-    await flush();
+    if (!await prepareNavigation("analysis", ticket)) return false;
+    await flush().catch(ticket.onError);
+    if (!ticket.current()) return false;
     const owner = linked ? entryId || notes.entry?.id || null : null;
     if (owner !== notes.analysisOwner) {
       const realInput = state.asset && !state.asset.simulated ||
         byId("instrument-csv").value.trim() && !byId("instrument-simulated").checked ||
         window.ColorLensElisa?.hasInput(true) || window.ColorLensQpcr?.hasInput(true);
       if (realInput) {
-        const previousView = viewRevision;
-        const previousHash = location.hash;
         if (!await confirmAction("清空输入并切换", "切换实验会清空分析工具中尚未保存的输入。原始附件和已保存的快照可以从实验记录查看。")) return false;
-        if (previousView !== viewRevision || previousHash !== location.hash || state.busy || notes.working) return false;
+        if (!ticket.current() || state.busy || notes.working) return false;
       }
     }
-    if (entryId && notes.entry?.id !== entryId) await openEntry(entryId);
+    if (entryId && notes.entry?.id !== entryId) await openEntry(entryId, ticket);
+    if (!ticket.current()) return false;
+    if (notes.working) throw new Error("请等待当前操作完成。");
     if (owner && !writable() && !review) throw new Error("已完成的记录请先添加修订，再新增分析。");
     if (owner !== notes.analysisOwner) resetAnalysis();
     notes.analysisOwner = owner;
     if (!linked) notes.entry = null;
     if (owner) {
       if (writable()) await prepareAnalysis();
+      if (!ticket.current()) return false;
     }
     analysisContext();
     setRoute(owner ? "analysis/" + owner : "analysis");
@@ -678,18 +771,30 @@
     return true;
   }
 
-  async function showAnalysisPath(path) {
-    await initialNavigation;
-    if (!await showAnalysis(Boolean(notes.entry))) return;
-    if (!await window.ColorLensMethods.openPath(path)) return;
+  async function showAnalysisPath(path, ticket = beginNavigation()) {
+    await window.ColorLensCatalogReady;
+    if (!ticket.current() || !await showAnalysis(Boolean(notes.entry), false, undefined, ticket)) return false;
+    if (!ticket.current() || !await window.ColorLensMethods.openPath(path) || !ticket.current()) return false;
     window.scrollTo({top: 0});
+    return true;
+  }
+
+  async function receiveFrame(file) {
+    const ticket = beginNavigation();
+    if (!await showAnalysisPath("photo", ticket) || !ticket.current()) return false;
+    const old = state.asset;
+    byId("import-kind").value = "real";
+    await importFile(file);
+    return ticket.current() && old !== state.asset;
   }
 
   async function analysisSaved(saved) {
     if (notes.entry?.id !== saved.entry_id) return;
+    const ticket = navigation;
+    const previous = notes.entry;
     const generation = notes.generation;
-    const entry = await api("/api/notebook/entry/" + saved.entry_id);
-    if (notes.entry?.id !== saved.entry_id || entry.revision < notes.entry.revision) return;
+    const entry = await api("/api/notebook/entry/" + saved.entry_id).catch(ticket.onError);
+    if (!ticket.current() || notes.entry !== previous || notes.working || entry.id !== saved.entry_id || entry.revision < previous.revision) return;
     if (notes.dirty) {
       saveStatus("分析快照已关联保存；正文仍有未保存修改，请保留输入并核对版本。", true);
       return;
@@ -714,9 +819,10 @@
 
   async function restoreAnalysis(recordId, entryId, savedResult) {
     if (state.busy) return;
-    await flush();
-    if (entryId && notes.entry?.id !== entryId) await openEntry(entryId);
-    if (!await showAnalysis(true, true)) return;
+    const ticket = beginNavigation();
+    if (entryId && notes.entry?.id !== entryId) await openEntry(entryId, ticket);
+    if (!ticket.current() || !await showAnalysis(true, true, entryId, ticket)) return;
+    if (!ticket.current()) return;
     setBusy(true, "复核分析快照…");
     try {
       const record = await api("/api/restore", {id: recordId});
@@ -736,13 +842,16 @@
   }
 
   async function history(more = false) {
-    await flush();
+    const ticket = beginNavigation();
+    await flush().catch(ticket.onError);
+    if (!ticket.current() || !notes.entry) return;
     if (!more) {
       notes.historyOffset = 0;
       byId("note-history-list").innerHTML = "";
       byId("note-history-preview").hidden = true;
     }
-    const result = await api(`/api/notebook/history/${notes.entry.id}?offset=${notes.historyOffset}`);
+    const result = await api(`/api/notebook/history/${notes.entry.id}?offset=${notes.historyOffset}`).catch(ticket.onError);
+    if (!ticket.current()) return;
     notes.historyTotal = result.total;
     notes.historyOffset += result.items.length;
     byId("note-history-list").insertAdjacentHTML("beforeend", result.items.map((item) => `<button class="note-history-row" data-revision="${item.revision}"><span><strong>版本 ${item.revision}</strong> · ${escapeHtml(item.reason)}</span><small>${escapeHtml(stamp(item.created_at))}</small></button>`).join(""));
@@ -755,7 +864,9 @@
   }
 
   async function chooseAttachment(attachmentId, photo) {
-    await flush();
+    const ticket = beginNavigation();
+    await flush().catch(ticket.onError);
+    if (!ticket.current()) return;
     if (!writable()) throw new Error("请先添加修订或恢复记录。");
     notes.attachment = {id: attachmentId, photo};
     const item = notes.entry.attachments.find((attachment) => attachment.id === attachmentId);
@@ -811,8 +922,9 @@
   byId("note-new").onclick = () => run(createNote);
   byId("note-back").onclick = () => run(async () => {
     const entryId = notes.entry?.id;
-    await dashboard();
-    if (currentRoute !== "notebook" || !entryId || !byId("notebook-dashboard").querySelector("h1, h2")?.matches(":focus")) return;
+    const ticket = beginNavigation();
+    await dashboard({}, ticket);
+    if (!ticket.current() || !entryId || !byId("notebook-dashboard").querySelector("h1, h2")?.matches(":focus")) return;
     const row = byId("note-list").querySelector(`[data-entry="${CSS.escape(entryId)}"]`);
     if (row) {
       row.focus({preventScroll:true});
@@ -820,6 +932,13 @@
     }
   });
   byId("nav-notebook").onclick = () => run(dashboard);
+  // Opening the capture dialog or changing its target does not change the hash.
+  document.addEventListener("click", (event) => {
+    if (event.target.closest?.("#nav-optics, #ls-reopen, #ls-new")) beginNavigation();
+  }, true);
+  document.addEventListener("change", (event) => {
+    if (event.target.id === "ls-entry") beginNavigation();
+  }, true);
   byId("nav-workbench").onclick = () => run(() => showAnalysisPath("photo"));
   byId("nav-archive").onclick = () => run(() => openPage("snapshots"));
   byId("sidebar-demo").onclick = () => run(async () => {if (await showAnalysis(false)) await demo();});
@@ -836,12 +955,14 @@
     const row = event.target.closest("[data-entry]");
     if (row) await openEntry(row.dataset.entry);
     else if (event.target.closest("#note-list-retry")) {
+      beginNavigation();
       byId("note-list-retry").disabled = true;
       byId("note-search").focus({preventScroll:true});
       await listNotes();
     }
     else if (event.target.closest("#note-empty-new")) await createNote();
     else if (event.target.closest("#note-clear-filters")) {
+      beginNavigation();
       clearTimeout(searchTimer);
       for (const control of ["note-search", "note-project-filter", "note-kind-filter"]) byId(control).value = "";
       setNoteStatus("");
@@ -852,6 +973,7 @@
   });
   let searchTimer;
   function scheduleSearch(event) {
+    beginNavigation();
     clearTimeout(searchTimer);
     notes.listRequest++;
     if (event.isComposing) return;
@@ -872,6 +994,7 @@
     }
   });
   for (const key of ["note-project-filter", "note-kind-filter"]) byId(key).onchange = () => {
+    beginNavigation();
     updateFilterLabel();
     notes.offset = 0;
     run(listNotes);
@@ -887,18 +1010,21 @@
   }
   setNoteStatus(notes.status);
   document.querySelectorAll("[data-note-status]").forEach((button) => {button.onclick = () => {
+    beginNavigation();
     setNoteStatus(button.dataset.noteStatus);
     run(listNotes);
   };});
-  byId("note-prev").onclick = () => {notes.offset = Math.max(0, notes.offset - 40); run(listNotes);};
-  byId("note-next").onclick = () => {notes.offset += 40; run(listNotes);};
+  byId("note-prev").onclick = () => {beginNavigation(); notes.offset = Math.max(0, notes.offset - 40); run(listNotes);};
+  byId("note-next").onclick = () => {beginNavigation(); notes.offset += 40; run(listNotes);};
   byId("note-add-event").onclick = () => run(() => mutate("/api/notebook/event", {text: byId("note-event-text").value}));
   byId("note-upload").onclick = () => byId("note-files").click();
+  byId("experiment-notes").oninput = markAnalysisNotesPending;
   byId("note-files").onchange = () => run(async () => {
     const files = [...byId("note-files").files];
     if (!files.length) return;
+    const entryId = notes.entry?.id;
     await flush();
-    if (!writable() || notes.working) return;
+    if (notes.entry?.id !== entryId || !writable() || notes.working) return;
     notes.working = true;
     lockEditor();
     let count = 0;
@@ -975,16 +1101,22 @@
   });
   byId("note-trash").onclick = () => run(async () => {
     const entryId = notes.entry?.id;
+    const ticket = navigation;
     if (!await confirmAction("移入回收站", "可在回收站恢复这条实验，资料和修改历史都会保留。")) return;
-    if (notes.entry?.id !== entryId) return;
+    if (!ticket.current() || notes.entry?.id !== entryId) return;
     await mutate("/api/notebook/action", {action: "trash"}, entryId);
-    await dashboard();
+    if (ticket.current()) await dashboard();
   });
   byId("note-recover").onclick = () => run(() => mutate("/api/notebook/action", {action: "recover"}));
   byId("note-duplicate").onclick = () => run(async () => {
-    await flush();
-    const entry = await api("/api/notebook/duplicate", {id: notes.entry.id});
-    await openEntry(entry.id);
+    const ticket = beginNavigation();
+    const id = notes.entry.id;
+    await flush().catch(ticket.onError);
+    if (!ticket.current() || notes.entry?.id !== id) return;
+    const entry = await api("/api/notebook/duplicate", {id}).catch(ticket.onError);
+    if (!ticket.current()) return;
+    await openEntry(entry.id, ticket);
+    if (!ticket.current()) return;
     toast("已复制目的、材料与方案。旧笔记、结果、讨论、附件和分析没有复制。");
   });
   byId("note-export").onclick = () => run(() => download("/api/notebook/export/" + notes.entry.id, "ColorLens-experiment-" + notes.entry.id.slice(0, 8) + ".zip"));
@@ -1007,7 +1139,9 @@
   byId("note-history-list").onclick = (event) => run(async () => {
     const row = event.target.closest("[data-revision]");
     if (!row) return;
-    const entry = await api(`/api/notebook/revision/${notes.entry.id}/${row.dataset.revision}`);
+    const ticket = navigation;
+    const entry = await api(`/api/notebook/revision/${notes.entry.id}/${row.dataset.revision}`).catch(ticket.onError);
+    if (!ticket.current() || !byId("note-history-dialog").open) return;
     byId("note-history-preview").textContent = JSON.stringify(entry, null, 2);
     byId("note-history-preview").hidden = false;
     byId("note-history-preview").focus();
@@ -1047,38 +1181,44 @@
     if (notes.dirty || notes.saving || notes.working) {event.preventDefault(); event.returnValue = "";}
   });
   document.addEventListener("visibilitychange", () => {if (document.visibilityState === "hidden" && notes.dirty) run(flush);});
-  window.ColorLensNotebook = {async receiveFrame(file){await initialNavigation; if(!await showAnalysis(Boolean(notes.entry)))return false; if(!await window.ColorLensMethods.openPath("photo"))return false; const old=state.asset; byId("import-kind").value="real"; await importFile(file);return old!==state.asset;},analysisLink, prepareAnalysis, analysisSaved, confirmAction, flush, openEntry, openPage, openSettings: () => run(() => openPage("settings")), openAnalysisPath: (path) => run(() => showAnalysisPath(path)), focusSearch: () => run(() => dashboard({focusSearch:true})), reviewAnalysis: restoreAnalysis, getEntry: () => notes.entry};
+  window.ColorLensNotebook = {receiveFrame, analysisLink, prepareAnalysis, analysisSaved, confirmAction, flush, openEntry, openPage, openSettings: () => run(() => openPage("settings")), openAnalysisPath: (path) => run(() => showAnalysisPath(path)), focusSearch: () => run(() => dashboard({focusSearch:true})), reviewAnalysis: restoreAnalysis, getEntry: () => notes.entry};
 
-  async function navigateHash() {
-    await Promise.all([window.ColorLensCatalogReady, window.ColorLensDemoReady]);
-    const requestedHash = location.hash;
-    const target = requestedHash.slice(1).split("/");
-    const previous = currentRoute;
-    routing = true;
+  async function navigateHash(ticket) {
+    const target = ticket.hash.slice(1).split("/");
+    const previous = location.hash && location.hash !== ticket.hash ? location.hash.slice(1) : currentRoute;
+    const page = (name, recordId) => enterPage(name, recordId, undefined, ticket);
     try {
+      await Promise.all([window.ColorLensCatalogReady, window.ColorLensDemoReady]);
+      if (!ticket.current()) return;
       if (target[0] === "entry" && /^[0-9a-f]{32}$/.test(target[1] || "")) {
-        await openEntry(target[1]);
+        await openEntry(target[1], ticket);
       } else if (target[0] === "analysis") {
         const entryId = /^[0-9a-f]{32}$/.test(target[1] || "") ? target[1] : undefined;
-        if (!await showAnalysis(Boolean(entryId), Boolean(entryId), entryId) && location.hash === requestedHash) setRoute(previous);
+        if (!await showAnalysis(Boolean(entryId), Boolean(entryId), entryId, ticket) && ticket.current()) setRoute(previous);
       }
-      else if (["snapshots", "backup", "guide", "templates", "settings"].includes(target[0])) await enterPage(target[0]);
-      else if (target[0] === "samples") await enterPage("samples", /^[a-f0-9]{32}$/.test(target[1] || "") ? target[1] : undefined);
-      else if (target[0] === "inventory") await enterPage("inventory", ["lot", "purchase"].includes(target[1]) && /^[a-f0-9]{32}$/.test(target[2] || "") ? target[1] + "/" + target[2] : undefined);
-      else if (target[0] === "equipment") await enterPage("equipment", /^[a-f0-9]{32}$/.test(target[1] || "") ? target[1] : undefined);
-      else if (target[0] === "snapshot" && /^[a-f0-9]{32}$/.test(target[1] || "")) await enterPage("snapshot", target[1]);
-      else await dashboard({loadInBackground: true});
+      else if (["snapshots", "backup", "guide", "templates", "settings"].includes(target[0])) await page(target[0]);
+      else if (target[0] === "samples") await page("samples", /^[a-f0-9]{32}$/.test(target[1] || "") ? target[1] : undefined);
+      else if (target[0] === "inventory") await page("inventory", ["lot", "purchase"].includes(target[1]) && /^[a-f0-9]{32}$/.test(target[2] || "") ? target[1] + "/" + target[2] : undefined);
+      else if (target[0] === "equipment") await page("equipment", /^[a-f0-9]{32}$/.test(target[1] || "") ? target[1] : undefined);
+      else if (target[0] === "snapshot" && /^[a-f0-9]{32}$/.test(target[1] || "")) await page("snapshot", target[1]);
+      else if (target[0] === "project-workbench") {
+        const projectWorkbench = window.ColorLensProjectWorkbench?.open;
+        if (typeof projectWorkbench !== "function") throw new Error("课题工作台尚未准备好。");
+        await projectWorkbench();
+      }
+      else await dashboard({loadInBackground: true}, ticket);
     } catch (error) {
+      if (!ticket.current()) return;
       setRoute(previous);
       throw error;
-    } finally {routing = false;}
+    } finally {ticket.fromHash = false;}
   }
-  let navigation = Promise.resolve();
-  window.addEventListener("hashchange", () => {
-    navigation = navigation.catch(() => {}).then(navigateHash);
-    run(() => navigation);
-  });
-  const initialNavigation = run(navigateHash);
+  function followHash() {
+    const ticket = beginNavigation(true);
+    return run(() => navigateHash(ticket));
+  }
+  window.addEventListener("hashchange", followHash);
+  followHash();
 })();
 
 

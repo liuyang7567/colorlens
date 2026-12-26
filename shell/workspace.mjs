@@ -9,6 +9,8 @@ import {templatesRoute} from '../engine/src/templates.mjs';
 import {samplesRoute} from '../engine/src/samples.mjs';
 import {inventoryRoute} from '../engine/src/inventory.mjs';
 import {equipmentRoute} from '../engine/src/equipment.mjs';
+import {projectWorkbenchRoute} from '../engine/src/project-workbench.mjs';
+import {plateReviewRoute} from '../engine/src/plate-review.mjs';
 
 const tools=new Map([['templates',templatesRoute],['samples',samplesRoute],['equipment',equipmentRoute],['inventory',inventoryRoute]]);
 const notebookRead=/^\/api\/notebook(?:\/(?:info|backup-index|(?:attachment|preview|history|entry|archive)\/[a-f0-9]{32}|revision\/[a-f0-9]{32}\/\d+))?$/;
@@ -16,6 +18,9 @@ const notebookWrite=/^\/api\/notebook\/(?:create|save|event|action|duplicate)$/;
 const analysisRead=/^\/api\/(?:assays|records|analysis\/thumbnail\/[a-f0-9]{32}|notebook\/analysis\/[a-f0-9]{32})$/;
 const analysisWrite=/^\/api\/(?:restore|analysis\/photo|instrument\/(?:demo|analyze|export))$/;
 const fileWrite=/^\/api\/files\/(?:begin|chunk|finish|cancel)$/;
+const projectWorkbench=/^\/api\/project-workbench(?:\/|$)/;
+const plateReviewRead=/^\/api\/plate-review(?:\/(?:detail\/[a-f0-9]{32}|revision\/[a-f0-9]{32}\/\d+))?$/;
+const plateReviewWrite=/^\/api\/plate-review\/save$/;
 
 function initialize(db){
   db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON');
@@ -60,6 +65,8 @@ export function openWorkspace(filename){
     if(post&&fileWrite.test(path))return json(await upload(env,user,path,payload));
     if((post?notebookWrite:notebookRead).test(path))return notebookRoute(env,user,request,path,payload,url);
     if((post?analysisWrite:analysisRead).test(path))return analysisRoute(env,user,path,payload);
+    if(projectWorkbench.test(path))return projectWorkbenchRoute(env,user,path,payload,url);
+    if((post?plateReviewWrite:plateReviewRead).test(path))return plateReviewRoute(env,user,path,payload,url);
     const match=/^\/api\/(templates|samples|inventory|equipment)(\/[a-z-]+)?$/.exec(path);
     if(match&&Boolean(match[2])===post){
       check(!payload?.team_id,'仅支持本机个人台账。');return tools.get(match[1])(env,user,path,payload);

@@ -6,6 +6,73 @@
 #note-backup-dialog .desktop-panel{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
 .desktop-panel div{flex:1 1 360px}.desktop-panel p{line-height:1.75;margin:6px 0 0;font-size:14px}
 #note-import-legacy{display:none!important}
+
+/* Keep optical hover layers inside their owning controls and away from readouts. */
+#lens [data-spectral-light] { position:relative !important; isolation:isolate; }
+#lens [data-spectral-light] > .spectral-hover-layer { inset:0; overflow:clip; }
+#lens .ls-meta { flex-wrap:wrap; min-width:0; }
+#lens .ls-meta > :is(strong,span) {
+  min-width:0;
+  white-space:normal !important;
+  overflow-wrap:anywhere;
+}
+#lens .ls-meta > strong { flex:1 1 12rem; }
+#lens .ls-meta > span { flex:0 1 auto; }
+#lens .sample > span:last-child { min-width:0; flex:1 1 auto; }
+#lens .sample :is(b,.rgb,.lab) { white-space:normal; overflow-wrap:anywhere; }
+#lens .sample > .spectral-hover-layer,
+#lens .sample[data-lens-light],
+#lens .sample[data-spectral-light] {
+  background-image:none !important;
+  box-shadow:none !important;
+}
+#lens .ls-panels :is(input:not([type=checkbox]),select,textarea) { min-width:0; }
+#lens .ls-panels select { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (min-width:761px) {
+  #lens .ls-body .line select { flex-basis:160px !important; }
+}
+
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  html[data-workbench-theme] body :is(
+    .topbar,
+    .sidebar,
+    .mobile-nav,
+    dialog,
+    .toast,
+    [role="tooltip"],
+    [popover]:not([class~="group/toaster"]),
+    #workbench-nav-label
+  ) {
+    background-color:var(--paper) !important;
+    backdrop-filter:none !important;
+    -webkit-backdrop-filter:none !important;
+  }
+  html[data-workbench-theme] :is(
+    .mode-switch,
+    .bench-switch,
+    .inspector-tabs,
+    .notebook-filters,
+    .results-tabs,
+    .bench-ai,
+    .ai-search-row,
+    .snapshot-library-controls,
+    .studio-mode
+  ) {
+    background:var(--paper) !important;
+    box-shadow:none !important;
+  }
+  html[data-workbench-theme] .liquid-surface-slot[data-glass-host] {
+    background:var(--paper) !important;
+    backdrop-filter:none !important;
+    -webkit-backdrop-filter:none !important;
+  }
+  #lens::backdrop,
+  .ls-question::backdrop {
+    background:#071e29e8 !important;
+    backdrop-filter:none !important;
+    -webkit-backdrop-filter:none !important;
+  }
+}
 @media(max-width:1100px){#desktop-db{font-size:12px;padding:0 8px}.mobile-nav{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media(max-width:760px){#desktop-db{display:none}}
 

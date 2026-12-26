@@ -134,7 +134,7 @@
     };
   }
 
-  // ../../desktop24/engine/node_modules/fflate/esm/browser.js
+  // engine/node_modules/fflate/esm/browser.js
   var ch2 = {};
   var wk = (function(c, id, msg, transfer, cb) {
     var w = new Worker(ch2[id] || (ch2[id] = URL.createObjectURL(new Blob([
@@ -2225,11 +2225,16 @@
   }
 
   // engine/src/instrument.mjs
-  function parseCsv(raw, requiredColumns = ["sample_id", "role", "od"], delimiter = ",") {
+  function detectDelimiter(raw) {
+    const header = String(raw).replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] || "";
+    return (header.match(/\t/g) || []).length > (header.match(/,/g) || []).length ? "	" : ",";
+  }
+  function parseCsv(raw, requiredColumns = ["sample_id", "role", "od"], delimiter = null) {
     check(typeof raw === "string" && raw.trim() && new TextEncoder().encode(raw).length <= 2e6, "\u8BF7\u63D0\u4F9B 2 MB \u4EE5\u5185\u7684 CSV\u3002");
     const records = [];
     let row = [], field2 = "", quoted2 = false, closed = false;
     const source = raw.replace(/^\uFEFF/, "");
+    const separator = delimiter ?? detectDelimiter(source);
     for (let index = 0; index < source.length; index++) {
       const character = source[index];
       if (quoted2) {
@@ -2243,11 +2248,11 @@
       } else if (character === '"') {
         check(!field2 && !closed, "CSV \u5F15\u53F7\u4F4D\u7F6E\u9519\u8BEF\u3002");
         quoted2 = true;
-      } else if (character === delimiter || character === "\n" || character === "\r") {
+      } else if (character === separator || character === "\n" || character === "\r") {
         row.push(field2);
         field2 = "";
         closed = false;
-        if (character !== delimiter) {
+        if (character !== separator) {
           if (character === "\r" && source[index + 1] === "\n") index++;
           if (row.some((value) => value.trim())) records.push(row);
           row = [];
@@ -2261,7 +2266,7 @@
     check(!quoted2, "CSV \u5F15\u53F7\u672A\u95ED\u5408\u3002");
     row.push(field2);
     if (row.some((value) => value.trim())) records.push(row);
-    const header = records.shift() || [];
+    const header = (records.shift() || []).map((value) => value.trim());
     check(requiredColumns.every((key) => header.includes(key)) && new Set(header).size === header.length, "CSV \u81F3\u5C11\u9700\u8981 " + requiredColumns.join("\u3001") + " \u5217\uFF0C\u5217\u540D\u4E0D\u80FD\u91CD\u590D\u3002");
     check(records.length > 0 && records.length <= 2048, "\u8BFB\u6570\u6761\u6570\u9700\u4E3A 1\u20132048\u3002");
     return records.map((record, index) => {
@@ -4318,13 +4323,14 @@
     const mobile = button("\u6837\u672C\u4E0E\u51BB\u5B58", navigation.onclick);
     mobile.dataset.view = "samples";
     document.querySelector(".mobile-nav").append(mobile);
-    let workspace = "private", settings2 = null, listing = null, current = null, context = null, dirty = false, noteSerial = 0;
+    let workspace = "private", settings2 = null, listing = null, current = null, context = null, dirty = false, noteSerial = 0, viewSerial = 0;
     let mapSerial = 0;
     const status = (value) => {
       element4("samples-status").textContent = value;
     };
     const teamInput = () => ({ team_id: workspace === "private" ? null : workspace });
     const canWrite = () => listing && ["owner", "editor"].includes(listing.role);
+    const isCurrent = (token2) => token2 === viewSerial && !page.hidden;
     const mayReplace = async (invoker) => !page.inert && (!dirty || await confirmWorkspaceAction(
       page,
       "\u653E\u5F03\u672A\u63D0\u4EA4\u8F93\u5165",
@@ -4363,7 +4369,7 @@
       element4("sample-note-links").replaceChildren();
       markCurrentSample();
     }
-    async function refreshList(signal) {
+    async function refreshList(signal, token2 = viewSerial) {
       const target = element4("sample-list"), count = element4("sample-count");
       const query2 = element4("sample-query").value.trim(), filter = element4("sample-status-filter").value;
       count.setAttribute("role", "status");
@@ -4373,6 +4379,7 @@
       try {
         const result = await request("/api/samples/list", { ...teamInput(), q: query2, status: filter }, { signal });
         signal?.throwIfAborted();
+        if (!isCurrent(token2)) return false;
         listing = result;
       } catch (error) {
         if (!signal?.aborted) count.textContent = "\u6837\u672C\u5217\u8868\u672A\u80FD\u8F7D\u5165\u3002";
@@ -4412,14 +4419,16 @@
       for (const box of listing.boxes) select.append(option(box.id, `${box.freezer} / ${box.rack} / ${box.name} \xB7 ${box.rows}\xD7${box.columns}`));
       if (listing.boxes.some((box) => box.id === selected)) select.value = selected;
       else if (listing.boxes.length === 1) select.value = listing.boxes[0].id;
-      await renderMap(signal);
+      await renderMap(signal, token2);
+      return isCurrent(token2);
     }
-    async function renderMap(signal) {
+    async function renderMap(signal, token2 = viewSerial) {
       const ticket = ++mapSerial, target = element4("sample-map"), description = element4("sample-map-description");
       const id = element4("sample-map-box").value;
       target.parentElement.hidden = true;
       target.replaceChildren();
       target.removeAttribute("aria-busy");
+      if (!isCurrent(token2)) return false;
       if (!id) {
         description.textContent = listing.boxes.length ? "\u9009\u62E9\u51BB\u5B58\u76D2\u67E5\u770B\u5B54\u4F4D\u3002" : canWrite() ? "\u65B0\u589E\u51BB\u5B58\u76D2\u540E\uFF0C\u53EF\u5728\u4F4D\u56FE\u4E2D\u76F4\u63A5\u9009\u62E9\u7A7A\u4F4D\u767B\u8BB0\u6837\u672C\u3002" : "\u6B64\u7A7A\u95F4\u6682\u65E0\u51BB\u5B58\u76D2\u3002";
         return;
@@ -4436,7 +4445,7 @@
       } finally {
         if (ticket === mapSerial) target.removeAttribute("aria-busy");
       }
-      if (ticket !== mapSerial || element4("sample-map-box").value !== id) return;
+      if (ticket !== mapSerial || !isCurrent(token2) || element4("sample-map-box").value !== id) return false;
       const { box, occupants } = data, bySlot = new Map(occupants.map((sample) => [sample.slot, sample]));
       const free = box.rows * box.columns - occupants.length, writable = canWrite(), cells = [];
       target.style.gridTemplateColumns = `repeat(${box.columns},minmax(76px,1fr))`;
@@ -4462,6 +4471,7 @@
       target.replaceChildren(...cells);
       target.parentElement.hidden = false;
       markCurrentSample();
+      return true;
     }
     element4("sample-map").addEventListener("keydown", (event) => {
       const start = event.target.closest("button[data-slot]");
@@ -4484,9 +4494,11 @@
       }
     });
     async function open(id, signal) {
+      const token2 = ++viewSerial;
       if (id) resetDetails();
       const result = await request("/api/samples", void 0, { signal });
       signal?.throwIfAborted();
+      if (!isCurrent(token2)) return;
       settings2 = result;
       const select = element4("sample-workspace");
       select.replaceChildren();
@@ -4506,19 +4518,20 @@
       if (id) {
         const sample = await request("/api/samples/detail", { id }, { signal });
         signal?.throwIfAborted();
+        if (!isCurrent(token2)) return;
         workspace = sample.team_id ?? "private";
         select.value = workspace;
-        await refreshList(signal);
+        if (!await refreshList(signal, token2)) return;
         signal?.throwIfAborted();
-        await showSample(sample, signal);
+        await showSample(sample, signal, token2);
         return;
       }
       select.value = workspace;
       if (!dirty) {
         const previous = current?.id;
-        await refreshList(signal);
+        if (!await refreshList(signal, token2)) return;
         signal?.throwIfAborted();
-        if (previous) await loadSample(previous, signal);
+        if (previous) await loadSample(previous, signal, token2);
       }
       signal?.throwIfAborted();
       status(dirty ? "\u5C1A\u6709\u672A\u63D0\u4EA4\u7684\u8F93\u5165\uFF0C\u8BF7\u4FDD\u5B58\u6216\u4E3B\u52A8\u53D6\u6D88\u3002" : "\u6837\u672C\u53F0\u8D26\u5DF2\u8BFB\u53D6\uFF1B\u4E0D\u4F1A\u81EA\u52A8\u4E0B\u8F7D\u539F\u4EF6\u6216\u5BFC\u51FA\u6587\u4EF6\u3002");
@@ -4537,10 +4550,11 @@
       element4("sample-create-form").scrollIntoView({ block: "start" });
       element4("sample-create-code").focus({ preventScroll: true });
     }
-    async function loadSample(id, signal) {
+    async function loadSample(id, signal, token2 = viewSerial) {
       const value = await request("/api/samples/detail", { id }, { signal });
       signal?.throwIfAborted();
-      await showSample(value, signal);
+      if (!isCurrent(token2)) return;
+      await showSample(value, signal, token2);
     }
     function actionVisibility() {
       const action = element4("sample-action").value;
@@ -4551,7 +4565,8 @@
       element4("sample-action-quantity").required = ["consume", "add", "correct"].includes(action);
       element4("sample-action-quantity-label").firstChild.textContent = (action === "correct" ? "\u6821\u6B63\u540E\u7684\u603B\u4F59\u91CF" : "\u672C\u6B21\u53D8\u5316\u91CF") + "\uFF08" + (current?.unit ?? "") + "\uFF09";
     }
-    async function showSample(value, signal) {
+    async function showSample(value, signal, token2 = viewSerial) {
+      if (!isCurrent(token2)) return false;
       current = value;
       dirty = false;
       element4("sample-create-form").hidden = element4("sample-box-form").hidden = true;
@@ -4594,7 +4609,7 @@
         const paragraph = node2("p"), link = node2("a", note.title + (note.deleted ? "\uFF08\u56DE\u6536\u7AD9\uFF09" : ""));
         link.href = "#entry/" + note.id;
         paragraph.append(link, button("\u89E3\u9664\u6211\u7684\u5173\u8054", () => run(async () => {
-          await request("/api/samples/link", { id: current.id, entry_id: note.id, active: false });
+          await request("/api/samples/link", { id: current.id, revision: current.revision, entry_id: note.id, active: false });
           await loadSample(current.id);
           refreshNotePanel();
         })));
@@ -4613,8 +4628,10 @@
       }
       await findNotes(signal);
       signal?.throwIfAborted();
+      if (!isCurrent(token2)) return false;
       element4("sample-detail").scrollIntoView({ block: "start" });
       status("\u6837\u672C\u4E0E\u6D41\u6C34\u5DF2\u8BFB\u53D6\uFF1B\u81EA\u5DF1\u7684\u5B9E\u9A8C\u5173\u8054\u4E0D\u4F1A\u5411\u56E2\u961F\u516C\u5F00\u3002");
+      return true;
     }
     async function findNotes(signal) {
       const result = await request("/api/notebook?" + new URLSearchParams({ q: element4("sample-note-query").value, offset: "0" }), void 0, { signal });
@@ -4627,11 +4644,12 @@
         select.value = context.id;
       }
     }
-    async function afterMutation(sample) {
+    async function afterMutation(sample, token2 = viewSerial) {
+      if (!isCurrent(token2)) return;
       dirty = false;
-      await refreshList();
-      await showSample(sample);
-      refreshNotePanel();
+      if (!await refreshList(void 0, token2) || !isCurrent(token2)) return;
+      await showSample(sample, void 0, token2);
+      if (isCurrent(token2)) refreshNotePanel();
     }
     element4("sample-workspace").onchange = async (event) => {
       const select = event.currentTarget, selected = select.value;
@@ -4671,35 +4689,44 @@
         dirty = false;
       }
     };
-    element4("sample-map-box").onchange = () => run(renderMap);
+    element4("sample-map-box").onchange = () => run(() => renderMap());
     element4("sample-filter-form").onsubmit = (event) => {
       event.preventDefault();
-      run(refreshList);
+      run(() => refreshList());
     };
     element4("sample-box-form").onsubmit = (event) => run.submit(event, async () => {
+      const token2 = viewSerial;
       const result = await request("/api/samples/box-create", { ...teamInput(), freezer: element4("sample-box-freezer").value, rack: element4("sample-box-rack").value, name: element4("sample-box-name").value, storage_condition: element4("sample-box-condition").value, rows: Number(element4("sample-box-rows").value), columns: Number(element4("sample-box-columns").value), consent: element4("sample-box-consent").checked });
+      if (!isCurrent(token2)) return;
       dirty = false;
       element4("sample-box-form").hidden = true;
-      await refreshList();
+      if (!await refreshList(void 0, token2) || !isCurrent(token2)) return;
       element4("sample-map-box").value = result.id;
-      await renderMap();
-      status("\u51BB\u5B58\u76D2\u5DF2\u767B\u8BB0\uFF1B\u4FDD\u5B58\u6761\u4EF6\u662F\u4EBA\u5DE5\u58F0\u660E\uFF0C\u4E0D\u662F\u5B9E\u6D4B\u6E29\u5EA6\u3002");
+      await renderMap(void 0, token2);
+      if (isCurrent(token2)) status("\u51BB\u5B58\u76D2\u5DF2\u767B\u8BB0\uFF1B\u4FDD\u5B58\u6761\u4EF6\u662F\u4EBA\u5DE5\u58F0\u660E\uFF0C\u4E0D\u662F\u5B9E\u6D4B\u6E29\u5EA6\u3002");
     });
     element4("sample-create-form").onsubmit = (event) => run.submit(event, async () => {
+      const token2 = viewSerial;
       const result = await request("/api/samples/create", { ...teamInput(), code: element4("sample-create-code").value, ...readMetadata("sample-create"), unit: element4("sample-create-unit").value, quantity: element4("sample-create-quantity").value, ...readLocation("sample-create"), consent: element4("sample-create-consent").checked });
-      await afterMutation(result);
-      status("\u6837\u672C\u5DF2\u767B\u8BB0\uFF1B\u79C1\u4EBA\u5B9E\u9A8C\u548C\u539F\u4EF6\u6CA1\u6709\u88AB\u516C\u5F00\u3002");
+      await afterMutation(result, token2);
+      if (isCurrent(token2)) status("\u6837\u672C\u5DF2\u767B\u8BB0\uFF1B\u79C1\u4EBA\u5B9E\u9A8C\u548C\u539F\u4EF6\u6CA1\u6709\u88AB\u516C\u5F00\u3002");
     });
     element4("sample-action").onchange = actionVisibility;
     element4("sample-action-form").onsubmit = (event) => run.submit(event, async () => {
-      const result = await request("/api/samples/action", { id: current.id, revision: current.revision, action: element4("sample-action").value, quantity: element4("sample-action-quantity").value, ...readMetadata("sample-edit"), ...readLocation("sample-action"), reason: element4("sample-action-reason").value });
-      await afterMutation(result);
-      status("\u6D41\u6C34\u5DF2\u4FDD\u5B58\uFF0C\u539F\u6D41\u6C34\u6CA1\u6709\u88AB\u8986\u76D6\u3002");
+      const token2 = viewSerial, target = current;
+      if (!target) return;
+      const result = await request("/api/samples/action", { id: target.id, revision: target.revision, action: element4("sample-action").value, quantity: element4("sample-action-quantity").value, ...readMetadata("sample-edit"), ...readLocation("sample-action"), reason: element4("sample-action-reason").value });
+      if (!isCurrent(token2) || current !== target) return;
+      await afterMutation(result, token2);
+      if (isCurrent(token2)) status("\u6D41\u6C34\u5DF2\u4FDD\u5B58\uFF0C\u539F\u6D41\u6C34\u6CA1\u6709\u88AB\u8986\u76D6\u3002");
     });
     element4("sample-aliquot-form").onsubmit = (event) => run.submit(event, async () => {
-      const result = await request("/api/samples/aliquot", { id: current.id, revision: current.revision, code: element4("sample-aliquot-code").value, name: element4("sample-aliquot-name").value, quantity: element4("sample-aliquot-quantity").value, ...readLocation("sample-aliquot"), reason: element4("sample-aliquot-reason").value });
-      await afterMutation(result);
-      status("\u5DF2\u539F\u5B50\u5206\u88C5\uFF1A\u6BCD\u6837\u672C\u6263\u91CF\u4E0E\u5B50\u6837\u672C\u767B\u8BB0\u540C\u65F6\u5B8C\u6210\u3002");
+      const token2 = viewSerial, target = current;
+      if (!target) return;
+      const result = await request("/api/samples/aliquot", { id: target.id, revision: target.revision, code: element4("sample-aliquot-code").value, name: element4("sample-aliquot-name").value, quantity: element4("sample-aliquot-quantity").value, ...readLocation("sample-aliquot"), reason: element4("sample-aliquot-reason").value });
+      if (!isCurrent(token2) || current !== target) return;
+      await afterMutation(result, token2);
+      if (isCurrent(token2)) status("\u5DF2\u539F\u5B50\u5206\u88C5\uFF1A\u6BCD\u6837\u672C\u6263\u91CF\u4E0E\u5B50\u6837\u672C\u767B\u8BB0\u540C\u65F6\u5B8C\u6210\u3002");
     });
     element4("sample-detail-refresh").onclick = async (event) => {
       if (await mayReplace(event.currentTarget)) run(() => loadSample(current.id));
@@ -4711,10 +4738,15 @@
     });
     element4("sample-find-notes").onclick = () => run(findNotes);
     element4("sample-link-form").onsubmit = (event) => run.submit(event, async () => {
-      const result = await request("/api/samples/link", { id: current.id, entry_id: element4("sample-note-select").value, active: true });
-      await showSample(result);
-      refreshNotePanel();
-      status("\u5DF2\u5EFA\u7ACB\u4EC5\u81EA\u5DF1\u53EF\u89C1\u7684\u5B9E\u9A8C\u5173\u8054\uFF1B\u672A\u6539\u53D8\u5B9E\u9A8C\u5185\u5BB9\u6216\u6837\u672C\u4F59\u91CF\u3002");
+      const token2 = viewSerial, target = current;
+      if (!target) return;
+      const result = await request("/api/samples/link", { id: target.id, revision: target.revision, entry_id: element4("sample-note-select").value, active: true });
+      if (!isCurrent(token2) || current !== target) return;
+      await showSample(result, void 0, token2);
+      if (isCurrent(token2)) {
+        refreshNotePanel();
+        status("\u5DF2\u5EFA\u7ACB\u4EC5\u81EA\u5DF1\u53EF\u89C1\u7684\u5B9E\u9A8C\u5173\u8054\uFF1B\u672A\u6539\u53D8\u5B9E\u9A8C\u5185\u5BB9\u6216\u6837\u672C\u4F59\u91CF\u3002");
+      }
     });
     page.addEventListener("input", (event) => {
       if (event.target.closest("form") && !event.target.closest("#sample-filter-form") && event.target.id !== "sample-note-query") dirty = true;
@@ -4754,7 +4786,11 @@
     }));
     shortcut.id = "note-link-sample";
     document.getElementById("note-tool-list").append(shortcut);
-    return { open, mayReplace, renderNote };
+    function leave() {
+      viewSerial++;
+      dirty = false;
+    }
+    return { open, mayReplace, leave, renderNote };
   }
 
   // engine/web/inventory.mjs
@@ -4832,13 +4868,14 @@
     const mobile = button2("\u5E93\u5B58\u4E0E\u91C7\u8D2D", navigation.onclick);
     mobile.dataset.view = "inventory";
     document.querySelector(".mobile-nav").append(mobile);
-    let workspace = "private", settings2 = null, listing = null, selected = null, targets = [], dirty = false;
+    let workspace = "private", settings2 = null, listing = null, selected = null, targets = [], dirty = false, viewSerial = 0;
     let previousWorkspace = null, purchaseFilter = "all";
     const status = (value) => {
       element5("inventory-status").textContent = value;
     };
     const teamInput = () => ({ team_id: workspace === "private" ? null : workspace });
     const canWrite = () => listing && ["owner", "editor"].includes(listing.role);
+    const isCurrent = (token2) => token2 === viewSerial && !page.hidden;
     const mayReplace = async (invoker) => !page.inert && (!dirty || await confirmWorkspaceAction(
       page,
       "\u653E\u5F03\u672A\u63D0\u4EA4\u8F93\u5165",
@@ -5030,7 +5067,7 @@
       }
       markCurrentRecord();
     }
-    async function refreshList(signal) {
+    async function refreshList(signal, token2 = viewSerial) {
       const previousRevisions = new Map(previousWorkspace === workspace ? listing?.lots.map((lot) => [lot.id, lot.revision]) : []);
       const count = element5("inventory-count");
       count.setAttribute("role", "status");
@@ -5039,6 +5076,7 @@
       try {
         const result = await request("/api/inventory/list", { ...teamInput(), q: element5("inventory-query").value, status: element5("inventory-state").value, alert: element5("inventory-alert-filter").value }, { signal });
         signal?.throwIfAborted();
+        if (!isCurrent(token2)) return false;
         listing = result;
       } catch (error) {
         if (!signal?.aborted) count.textContent = "\u5E93\u5B58\u6279\u6B21\u672A\u80FD\u8F7D\u5165\u3002";
@@ -5054,11 +5092,14 @@
       renderOverview();
       renderLots(previousRevisions);
       renderPurchases();
+      return isCurrent(token2);
     }
     async function open(target, signal) {
+      const token2 = ++viewSerial;
       if (target) clearDetail();
       const result = await request("/api/inventory", void 0, { signal });
       signal?.throwIfAborted();
+      if (!isCurrent(token2)) return;
       settings2 = result;
       const select = element5("inventory-workspace");
       select.replaceChildren(...settings2.workspaces.map((item) => option2(item.team_id ?? "private", item.name)));
@@ -5075,21 +5116,22 @@
         const [kind, id] = target.split("/");
         const record = await request(kind === "purchase" ? "/api/inventory/purchase" : "/api/inventory/detail", { id }, { signal });
         signal?.throwIfAborted();
+        if (!isCurrent(token2)) return;
         workspace = record.team_id ?? "private";
         select.value = workspace;
-        await refreshList(signal);
+        if (!await refreshList(signal, token2)) return;
         signal?.throwIfAborted();
-        if (kind === "purchase") await showPurchase(record, signal);
-        else showLot(record);
+        if (kind === "purchase") await showPurchase(record, signal, token2);
+        else if (isCurrent(token2)) showLot(record);
         return;
       }
       select.value = workspace;
       if (!dirty) {
         const previous = selected;
-        await refreshList(signal);
+        if (!await refreshList(signal, token2)) return;
         signal?.throwIfAborted();
-        if (previous?.kind === "purchase") await loadPurchase(previous.record.id, signal);
-        if (previous?.kind === "lot") await loadLot(previous.record.id, signal);
+        if (previous?.kind === "purchase") await loadPurchase(previous.record.id, signal, token2);
+        if (previous?.kind === "lot") await loadLot(previous.record.id, signal, token2);
       }
       signal?.throwIfAborted();
       status(dirty ? "\u672A\u63D0\u4EA4\u8F93\u5165\u4ECD\u4FDD\u7559\uFF0C\u8BF7\u4FDD\u5B58\u6216\u4E3B\u52A8\u53D6\u6D88\u3002" : "\u53F0\u8D26\u5DF2\u8BFB\u53D6\uFF1B\u67E5\u770B\u4E0D\u81EA\u52A8\u4E0B\u8F7D\u6216\u4EA7\u751F\u5916\u90E8\u8BA2\u5355\u3002");
@@ -5134,10 +5176,10 @@
       element5("inventory-detail").scrollIntoView({ block: "start" });
       status("\u6279\u6B21\u53F0\u8D26\u5DF2\u8BFB\u53D6\uFF1B\u8EAB\u4EFD\u3001\u5355\u4F4D\u56FA\u5B9A\uFF0C\u4FEE\u8BA2\u53EA\u8FFD\u52A0\u6D41\u6C34\u3002");
     }
-    async function loadLot(id, signal) {
+    async function loadLot(id, signal, token2 = viewSerial) {
       const record = await request("/api/inventory/detail", { id }, { signal });
       signal?.throwIfAborted();
-      showLot(record);
+      if (isCurrent(token2)) showLot(record);
     }
     function receiveVisibility() {
       const existing = element5("receive-mode").value === "existing";
@@ -5147,7 +5189,8 @@
       element5("receive-new-fields").hidden = existing;
       for (const input of element5("receive-new-fields").querySelectorAll("input,textarea")) input.disabled = existing;
     }
-    async function showPurchase(record, signal) {
+    async function showPurchase(record, signal, token2 = viewSerial) {
+      if (!isCurrent(token2)) return false;
       selected = { kind: "purchase", record };
       dirty = false;
       for (const id of ["inventory-detail", "inventory-create-form", "purchase-create-form"]) element5(id).hidden = true;
@@ -5186,6 +5229,7 @@
       if (receive) {
         const all = await request("/api/inventory/list", { team_id: record.team_id, status: "active" }, { signal });
         signal?.throwIfAborted();
+        if (!isCurrent(token2) || selected?.record !== record) return false;
         const normalize = (value) => value.trim().normalize("NFC").toUpperCase();
         targets = all.lots.filter((lot) => lot.unit === record.unit && normalize(lot.manufacturer) === normalize(record.manufacturer) && normalize(lot.catalogue) === normalize(record.catalogue) && (record.catalogue || normalize(lot.name) === normalize(record.name)));
       }
@@ -5194,17 +5238,19 @@
       receiveForm.hidden = !receive;
       element5("purchase-detail").scrollIntoView({ block: "start" });
       status("\u91C7\u8D2D\u7533\u8BF7\u5DF2\u8BFB\u53D6\uFF1B\u5BA1\u6279\u4E0D\u81EA\u52A8\u4E0B\u5355\u3001\u4ED8\u6B3E\u6216\u53D1\u90AE\u4EF6\u3002");
+      return true;
     }
-    async function loadPurchase(id, signal) {
+    async function loadPurchase(id, signal, token2 = viewSerial) {
       const record = await request("/api/inventory/purchase", { id }, { signal });
       signal?.throwIfAborted();
-      await showPurchase(record, signal);
+      if (isCurrent(token2)) await showPurchase(record, signal, token2);
     }
-    async function afterMutation(kind, record) {
+    async function afterMutation(kind, record, token2 = viewSerial) {
+      if (!isCurrent(token2)) return;
       dirty = false;
-      await refreshList();
-      if (kind === "purchase") await showPurchase(record);
-      else showLot(record);
+      if (!await refreshList(void 0, token2) || !isCurrent(token2)) return;
+      if (kind === "purchase") await showPurchase(record, void 0, token2);
+      else if (isCurrent(token2)) showLot(record);
     }
     element5("inventory-workspace").onchange = async (event) => {
       const select = event.currentTarget, next = select.value;
@@ -5253,39 +5299,48 @@
       }
     };
     element5("inventory-create-form").onsubmit = (event) => run.submit(event, async () => {
+      const token2 = viewSerial;
       const record = await request("/api/inventory/create", { ...teamInput(), code: element5("inventory-create-code").value, ...readMetadata("inventory-create", true), unit: element5("inventory-create-unit").value, quantity: element5("inventory-create-quantity").value, consent: element5("inventory-consent").checked });
-      await afterMutation("lot", record);
-      status("\u6279\u6B21\u5DF2\u767B\u8BB0\uFF1B\u79C1\u4EBA\u5B9E\u9A8C\u548C\u5176\u4ED6\u7A7A\u95F4\u8D44\u6599\u6CA1\u6709\u516C\u5F00\u3002");
+      await afterMutation("lot", record, token2);
+      if (isCurrent(token2)) status("\u6279\u6B21\u5DF2\u767B\u8BB0\uFF1B\u79C1\u4EBA\u5B9E\u9A8C\u548C\u5176\u4ED6\u7A7A\u95F4\u8D44\u6599\u6CA1\u6709\u516C\u5F00\u3002");
     });
     element5("inventory-action").onchange = inventoryActionVisibility;
     element5("inventory-action-form").onsubmit = (event) => run.submit(event, async () => {
-      const record = await request("/api/inventory/action", { id: selected.record.id, revision: selected.record.revision, action: element5("inventory-action").value, quantity: element5("inventory-action-quantity").value, ...readMetadata("inventory-edit"), reason: element5("inventory-action-reason").value });
-      await afterMutation("lot", record);
-      status("\u5E93\u5B58\u53D8\u5316\u5DF2\u4FDD\u5B58\u4E3A\u65B0\u6D41\u6C34\u3002");
+      const token2 = viewSerial, target = selected?.record;
+      if (!target) return;
+      const record = await request("/api/inventory/action", { id: target.id, revision: target.revision, action: element5("inventory-action").value, quantity: element5("inventory-action-quantity").value, ...readMetadata("inventory-edit"), reason: element5("inventory-action-reason").value });
+      if (!isCurrent(token2) || selected?.record !== target) return;
+      await afterMutation("lot", record, token2);
+      if (isCurrent(token2)) status("\u5E93\u5B58\u53D8\u5316\u5DF2\u4FDD\u5B58\u4E3A\u65B0\u6D41\u6C34\u3002");
     });
     element5("purchase-create-form").onsubmit = (event) => run.submit(event, async () => {
+      const token2 = viewSerial;
       const record = await request("/api/inventory/purchase-create", { ...teamInput(), name: element5("purchase-create-name").value, manufacturer: element5("purchase-create-manufacturer").value, catalogue: element5("purchase-create-catalogue").value, supplier: element5("purchase-create-supplier").value, quantity: element5("purchase-create-quantity").value, unit: element5("purchase-create-unit").value, estimated_total: element5("purchase-create-estimated").value, reason: element5("purchase-create-reason").value, notes: element5("purchase-create-notes").value, consent: element5("purchase-consent").checked });
-      await afterMutation("purchase", record);
-      status("\u5DF2\u63D0\u4EA4\u5F85\u5BA1\u6279\u7533\u8BF7\uFF0C\u6CA1\u6709\u53D1\u8D77\u771F\u5B9E\u8BA2\u5355\u6216\u4ED8\u6B3E\u3002");
+      await afterMutation("purchase", record, token2);
+      if (isCurrent(token2)) status("\u5DF2\u63D0\u4EA4\u5F85\u5BA1\u6279\u7533\u8BF7\uFF0C\u6CA1\u6709\u53D1\u8D77\u771F\u5B9E\u8BA2\u5355\u6216\u4ED8\u6B3E\u3002");
     });
     element5("purchase-action-form").onsubmit = (event) => run.submit(event, async () => {
-      const action = element5("purchase-action").value;
+      const token2 = viewSerial, action = element5("purchase-action").value;
       const purchase = selected.record, reason = element5("purchase-action-reason").value;
       if (["cancel", "close"].includes(action) && !await confirmWorkspaceAction(
         page,
         action === "close" ? "\u5173\u95ED\u672A\u5230\u8D27\u4F59\u91CF" : "\u53D6\u6D88\u91C7\u8D2D\u7533\u8BF7",
         "\u6B64\u64CD\u4F5C\u4EC5\u66F4\u65B0\u5E73\u53F0\u91C7\u8D2D\u53F0\u8D26\u3002\u5B9E\u9645\u4F9B\u5E94\u5546\u8BA2\u5355\u9700\u53E6\u884C\u5904\u7406\u3002"
       )) return;
-      if (selected?.record !== purchase) return;
+      if (!isCurrent(token2) || selected?.record !== purchase) return;
       const record = await request("/api/inventory/purchase-action", { id: purchase.id, revision: purchase.revision, action, reason });
-      await afterMutation("purchase", record);
-      status("\u91C7\u8D2D\u5904\u7406\u5DF2\u4FDD\u5B58\uFF0C\u5386\u53F2\u7533\u8BF7\u4E0E\u5230\u8D27\u8BB0\u5F55\u672A\u8986\u76D6\u3002");
+      if (!isCurrent(token2) || selected?.record !== purchase) return;
+      await afterMutation("purchase", record, token2);
+      if (isCurrent(token2)) status("\u91C7\u8D2D\u5904\u7406\u5DF2\u4FDD\u5B58\uFF0C\u5386\u53F2\u7533\u8BF7\u4E0E\u5230\u8D27\u8BB0\u5F55\u672A\u8986\u76D6\u3002");
     });
     element5("receive-mode").onchange = receiveVisibility;
     element5("inventory-receive-form").onsubmit = (event) => run.submit(event, async () => {
-      const existing = element5("receive-mode").value === "existing", target = targets.find((lot) => lot.id === element5("receive-lot").value), result = await request("/api/inventory/receive", { id: selected.record.id, revision: selected.record.revision, reference: element5("receive-reference").value, quantity: element5("receive-quantity").value, reason: element5("receive-reason").value, ...existing ? { lot_id: element5("receive-lot").value, lot_revision: target?.revision } : { code: element5("receive-code").value, lot: element5("receive-lot-number").value, expires_on: element5("receive-expires").value, minimum: element5("receive-minimum").value, storage: element5("receive-storage").value, notes: element5("receive-notes").value } });
-      await afterMutation("purchase", result.purchase);
-      status(result.replayed ? "\u6B64\u5230\u8D27\u7F16\u53F7\u5DF2\u8BB0\u8D26\uFF0C\u672C\u6B21\u4EC5\u8FD4\u56DE\u73B0\u72B6\uFF0C\u6CA1\u6709\u91CD\u590D\u5165\u5E93\u3002" : "\u5230\u8D27\u6570\u91CF\u3001\u5E93\u5B58\u4E0E\u91C7\u8D2D\u72B6\u6001\u5DF2\u5728\u540C\u4E00\u4E8B\u52A1\u5185\u4FDD\u5B58\u3002");
+      const token2 = viewSerial, purchase = selected?.record;
+      if (!purchase) return;
+      const existing = element5("receive-mode").value === "existing", target = targets.find((lot) => lot.id === element5("receive-lot").value), result = await request("/api/inventory/receive", { id: purchase.id, revision: purchase.revision, reference: element5("receive-reference").value, quantity: element5("receive-quantity").value, reason: element5("receive-reason").value, ...existing ? { lot_id: element5("receive-lot").value, lot_revision: target?.revision } : { code: element5("receive-code").value, lot: element5("receive-lot-number").value, expires_on: element5("receive-expires").value, minimum: element5("receive-minimum").value, storage: element5("receive-storage").value, notes: element5("receive-notes").value } });
+      if (!isCurrent(token2) || selected?.record !== purchase) return;
+      await afterMutation("purchase", result.purchase, token2);
+      if (isCurrent(token2)) status(result.replayed ? "\u6B64\u5230\u8D27\u7F16\u53F7\u5DF2\u8BB0\u8D26\uFF0C\u672C\u6B21\u4EC5\u8FD4\u56DE\u73B0\u72B6\uFF0C\u6CA1\u6709\u91CD\u590D\u5165\u5E93\u3002" : "\u5230\u8D27\u6570\u91CF\u3001\u5E93\u5B58\u4E0E\u91C7\u8D2D\u72B6\u6001\u5DF2\u5728\u540C\u4E00\u4E8B\u52A1\u5185\u4FDD\u5B58\u3002");
     });
     element5("inventory-detail-refresh").onclick = async (event) => {
       if (await mayReplace(event.currentTarget)) run(() => loadLot(selected.record.id));
@@ -5307,7 +5362,11 @@
         event.returnValue = "";
       }
     });
-    return { open, mayReplace };
+    function leave() {
+      viewSerial++;
+      dirty = false;
+    }
+    return { open, mayReplace, leave };
   }
 
   // engine/web/equipment.mjs
@@ -5737,7 +5796,7 @@
     });
   }
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/defaultAttributes.js
+  // engine/node_modules/lucide/dist/esm/defaultAttributes.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5756,7 +5815,7 @@
     "stroke-linejoin": "round"
   };
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/createElement.js
+  // engine/node_modules/lucide/dist/esm/createElement.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5785,7 +5844,7 @@
     return createSVGElement([tag3, attrs, iconNode]);
   };
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/columns-2.js
+  // engine/node_modules/lucide/dist/esm/icons/columns-2.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5797,7 +5856,7 @@
     ["path", { d: "M12 3v18" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/expand.js
+  // engine/node_modules/lucide/dist/esm/icons/expand.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5815,7 +5874,7 @@
     ["path", { d: "M9 9 3 3" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/focus.js
+  // engine/node_modules/lucide/dist/esm/icons/focus.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5830,7 +5889,7 @@
     ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/hand.js
+  // engine/node_modules/lucide/dist/esm/icons/hand.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5849,7 +5908,7 @@
     ]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/image.js
+  // engine/node_modules/lucide/dist/esm/icons/image.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5862,7 +5921,7 @@
     ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/ratio.js
+  // engine/node_modules/lucide/dist/esm/icons/ratio.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5874,7 +5933,7 @@
     ["rect", { width: "20", height: "12", x: "2", y: "6", rx: "2" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/redo-2.js
+  // engine/node_modules/lucide/dist/esm/icons/redo-2.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5886,7 +5945,7 @@
     ["path", { d: "M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/sliders-horizontal.js
+  // engine/node_modules/lucide/dist/esm/icons/sliders-horizontal.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5905,7 +5964,7 @@
     ["path", { d: "M8 12H3" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/undo-2.js
+  // engine/node_modules/lucide/dist/esm/icons/undo-2.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5917,7 +5976,7 @@
     ["path", { d: "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/zoom-in.js
+  // engine/node_modules/lucide/dist/esm/icons/zoom-in.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5931,7 +5990,7 @@
     ["line", { x1: "8", x2: "14", y1: "11", y2: "11" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/icons/zoom-out.js
+  // engine/node_modules/lucide/dist/esm/icons/zoom-out.js
   /**
    * @license lucide v1.8.0 - ISC
    *
@@ -5944,7 +6003,7 @@
     ["line", { x1: "8", x2: "14", y1: "11", y2: "11" }]
   ];
 
-  // ../../desktop24/engine/node_modules/lucide/dist/esm/lucide.js
+  // engine/node_modules/lucide/dist/esm/lucide.js
   /**
    * @license lucide v1.8.0 - ISC
    *

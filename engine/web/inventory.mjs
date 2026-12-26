@@ -45,11 +45,12 @@ export function mountInventory(){
   purchaseList.before(purchaseFilters);
   inventoryList.className='inventory-batch-table';
   const navigation=button('库存与采购',()=>window.ColorLensNotebook.openPage('inventory').catch(error=>toast(error.message,true)));navigation.className='nav-button';navigation.id='nav-inventory';navigation.dataset.view='inventory';element('nav-archive').before(navigation);const mobile=button('库存与采购',navigation.onclick);mobile.dataset.view='inventory';document.querySelector('.mobile-nav').append(mobile);
-  let workspace='private',settings=null,listing=null,selected=null,targets=[],dirty=false;
+  let workspace='private',settings=null,listing=null,selected=null,targets=[],dirty=false,viewSerial=0;
   let previousWorkspace=null,purchaseFilter='all';
   const status=value=>{element('inventory-status').textContent=value;};
   const teamInput=()=>({team_id:workspace==='private'?null:workspace});
   const canWrite=()=>listing&&['owner','editor'].includes(listing.role);
+  const isCurrent=token=>token===viewSerial&&!page.hidden;
   const mayReplace=async invoker=>!page.inert&&(!dirty||await confirmWorkspaceAction(page,'放弃未提交输入',
     '库存与采购中有尚未提交的输入。确认后将放弃这些输入。',invoker))&&!page.inert;
   const run=workspaceAction(page,error=>{status(error.message);toast(error.message,true);});
@@ -193,7 +194,7 @@ export function mountInventory(){
     }
     markCurrentRecord();
   }
-  async function refreshList(signal){
+  async function refreshList(signal,token=viewSerial){
     const previousRevisions=new Map(previousWorkspace===workspace?listing?.lots.map(lot=>[lot.id,lot.revision]):[]);
     const count=element('inventory-count');
     count.setAttribute('role','status');
@@ -202,6 +203,7 @@ export function mountInventory(){
     try {
       const result=await request('/api/inventory/list',{...teamInput(),q:element('inventory-query').value,status:element('inventory-state').value,alert:element('inventory-alert-filter').value},{signal});
       signal?.throwIfAborted();
+      if(!isCurrent(token))return false;
       listing=result;
     } catch(error) {
       if(!signal?.aborted)count.textContent='库存批次未能载入。';
@@ -213,12 +215,15 @@ export function mountInventory(){
     element('inventory-role').textContent=listing.workspace+' · '+roleNames[listing.role]+' · 业务日期 '+listing.business_date+'（Asia/Shanghai）';element('inventory-new').hidden=!canWrite();element('purchase-new').hidden=workspace==='private'||listing.role!=='editor';
     if(previousWorkspace!==workspace)purchaseFilter='all';
     renderOverview();renderLots(previousRevisions);renderPurchases();
+    return isCurrent(token);
   }
   async function open(target,signal){
+    const token=++viewSerial;
 
     if(target)clearDetail();
     const result=await request('/api/inventory',undefined,{signal});
     signal?.throwIfAborted();
+    if(!isCurrent(token))return;
     settings=result;
     const select=element('inventory-workspace');select.replaceChildren(...settings.workspaces.map(item=>option(item.team_id??'private',item.name)));for(const id of ['inventory-create-unit','purchase-create-unit']){const input=element(id),previous=input.value;input.replaceChildren(...settings.units.map(unit=>option(unit,unit)));input.value=settings.units.includes(previous)?previous:'mL';}
     if(!settings.workspaces.some(item=>(item.team_id??'private')===workspace)){workspace='private';clearDetail();}
@@ -226,21 +231,22 @@ export function mountInventory(){
       const [kind,id]=target.split('/');
       const record=await request(kind==='purchase'?'/api/inventory/purchase':'/api/inventory/detail',{id},{signal});
       signal?.throwIfAborted();
+      if(!isCurrent(token))return;
       workspace=record.team_id??'private';
       select.value=workspace;
-      await refreshList(signal);
+      if(!await refreshList(signal,token))return;
       signal?.throwIfAborted();
-      if(kind==='purchase')await showPurchase(record,signal);
-      else showLot(record);
+      if(kind==='purchase')await showPurchase(record,signal,token);
+      else if(isCurrent(token))showLot(record);
       return;
     }
     select.value=workspace;
     if(!dirty){
       const previous=selected;
-      await refreshList(signal);
+      if(!await refreshList(signal,token))return;
       signal?.throwIfAborted();
-      if(previous?.kind==='purchase')await loadPurchase(previous.record.id,signal);
-      if(previous?.kind==='lot')await loadLot(previous.record.id,signal);
+      if(previous?.kind==='purchase')await loadPurchase(previous.record.id,signal,token);
+      if(previous?.kind==='lot')await loadLot(previous.record.id,signal,token);
     }
     signal?.throwIfAborted();
     status(dirty?'未提交输入仍保留，请保存或主动取消。':'台账已读取；查看不自动下载或产生外部订单。');
@@ -254,13 +260,14 @@ export function mountInventory(){
     element('inventory-action-form').hidden=!['owner','editor'].includes(record.role);element('inventory-action-form').reset();for(const key of ['name','expires_on','opened_on','minimum','storage','notes'])element('inventory-edit-'+key).value=record[key];const actions=element('inventory-action');for(const item of actions.options)item.disabled=record.status==='archived'?item.value!=='restore':item.value==='restore'||item.value==='consume'&&record.alerts.expiry==='expired';actions.value=record.status==='archived'?'restore':record.alerts.expiry==='expired'?'dispose':'consume';inventoryActionVisibility();renderEvents(element('inventory-events'),record.events,record.unit);
     const receipts=element('inventory-receipts');receipts.replaceChildren();for(const item of record.receipts){const paragraph=node('p',`${item.reference} · ${item.quantity} ${record.unit} · ${item.created_at} `);paragraph.append(button('查看采购来源',()=>window.ColorLensNotebook.openPage('inventory','purchase/'+item.purchase_id)));receipts.append(paragraph);}if(!record.receipts.length)receipts.append(node('p','暂无采购来源；手工登记/补入不等于已经审批采购。'));element('inventory-detail').scrollIntoView({block:'start'});status('批次台账已读取；身份、单位固定，修订只追加流水。');
   }
-  async function loadLot(id,signal){
+  async function loadLot(id,signal,token=viewSerial){
     const record=await request('/api/inventory/detail',{id},{signal});
     signal?.throwIfAborted();
-    showLot(record);
+    if(isCurrent(token))showLot(record);
   }
   function receiveVisibility(){const existing=element('receive-mode').value==='existing';element('receive-existing-label').hidden=!existing;element('receive-lot').disabled=!existing;element('receive-lot').required=existing;element('receive-new-fields').hidden=existing;for(const input of element('receive-new-fields').querySelectorAll('input,textarea'))input.disabled=existing;}
-  async function showPurchase(record,signal){
+  async function showPurchase(record,signal,token=viewSerial){
+    if(!isCurrent(token))return false;
     selected={kind:'purchase',record};dirty=false;for(const id of ['inventory-detail','inventory-create-form','purchase-create-form'])element(id).hidden=true;element('purchase-detail').hidden=false;element('purchase-detail-title').textContent=record.name+' · '+statusNames[record.status];element('purchase-detail-summary').textContent=`${record.workspace} · 已到 ${record.received} / 批准 ${record.quantity} ${record.unit} · 剩余 ${record.remaining} ${record.unit} · 预计总额 CNY ${record.estimated_total}（非实际付款） · 修订 ${record.revision}`;element('purchase-metadata').textContent=`厂家：${record.manufacturer||'未填写'}\n货号：${record.catalogue||'未填写'}\n供应商：${record.supplier||'未填写'}\n申请者账号：${record.creator}\n申请原因：${record.justification}\n备注：${record.notes}`;
     element('purchase-detail-title').tabIndex=-1;
     markCurrentRecord();
@@ -274,6 +281,7 @@ export function mountInventory(){
     if(receive){
       const all=await request('/api/inventory/list',{team_id:record.team_id,status:'active'},{signal});
       signal?.throwIfAborted();
+      if(!isCurrent(token)||selected?.record!==record)return false;
       const normalize=value=>value.trim().normalize('NFC').toUpperCase();
       targets=all.lots.filter(lot=>lot.unit===record.unit&&normalize(lot.manufacturer)===normalize(record.manufacturer)&&normalize(lot.catalogue)===normalize(record.catalogue)&&(record.catalogue||normalize(lot.name)===normalize(record.name)));
     }
@@ -282,28 +290,35 @@ export function mountInventory(){
     receiveForm.hidden=!receive;
     element('purchase-detail').scrollIntoView({block:'start'});
     status('采购申请已读取；审批不自动下单、付款或发邮件。');
+    return true;
   }
-  async function loadPurchase(id,signal){
+  async function loadPurchase(id,signal,token=viewSerial){
     const record=await request('/api/inventory/purchase',{id},{signal});
     signal?.throwIfAborted();
-    await showPurchase(record,signal);
+    if(isCurrent(token))await showPurchase(record,signal,token);
   }
-  async function afterMutation(kind,record){dirty=false;await refreshList();if(kind==='purchase')await showPurchase(record);else showLot(record);}
+  async function afterMutation(kind,record,token=viewSerial){
+    if(!isCurrent(token))return;
+    dirty=false;
+    if(!await refreshList(undefined,token)||!isCurrent(token))return;
+    if(kind==='purchase')await showPurchase(record,undefined,token);else if(isCurrent(token))showLot(record);
+  }
   element('inventory-workspace').onchange=async event=>{const select=event.currentTarget,next=select.value;select.value=workspace;if(!await mayReplace(select))return;run(async()=>{workspace=next;select.value=workspace;clearDetail();element('inventory-query').value='';await refreshList();status('已切换空间，原空间库存不会转移或共享。');});};
   element('inventory-refresh').onclick=async event=>{if(await mayReplace(event.currentTarget))run(async()=>{dirty=false;await open();});};filterForm.onsubmit=event=>{event.preventDefault();run(refreshList);};
   element('inventory-new').onclick=async event=>{if(!await mayReplace(event.currentTarget))return;clearDetail();element('inventory-create-form').reset();element('inventory-create-unit').value='mL';element('inventory-create-form').hidden=false;element('inventory-consent-label').hidden=workspace==='private';element('inventory-consent').required=workspace!=='private';element('inventory-create-form').scrollIntoView({block:'start'});};
   element('purchase-new').onclick=async event=>{if(!await mayReplace(event.currentTarget))return;clearDetail();element('purchase-create-form').reset();element('purchase-create-unit').value='mL';element('purchase-create-form').hidden=false;};for(const prefix of ['inventory','purchase'])element(prefix+'-create-cancel').onclick=async event=>{if(await mayReplace(event.currentTarget)){element(prefix+'-create-form').hidden=true;dirty=false;}};
-  element('inventory-create-form').onsubmit=event=>run.submit(event,async()=>{const record=await request('/api/inventory/create',{...teamInput(),code:element('inventory-create-code').value,...readMetadata('inventory-create',true),unit:element('inventory-create-unit').value,quantity:element('inventory-create-quantity').value,consent:element('inventory-consent').checked});await afterMutation('lot',record);status('批次已登记；私人实验和其他空间资料没有公开。');});
-  element('inventory-action').onchange=inventoryActionVisibility;element('inventory-action-form').onsubmit=event=>run.submit(event,async()=>{const record=await request('/api/inventory/action',{id:selected.record.id,revision:selected.record.revision,action:element('inventory-action').value,quantity:element('inventory-action-quantity').value,...readMetadata('inventory-edit'),reason:element('inventory-action-reason').value});await afterMutation('lot',record);status('库存变化已保存为新流水。');});
-  element('purchase-create-form').onsubmit=event=>run.submit(event,async()=>{const record=await request('/api/inventory/purchase-create',{...teamInput(),name:element('purchase-create-name').value,manufacturer:element('purchase-create-manufacturer').value,catalogue:element('purchase-create-catalogue').value,supplier:element('purchase-create-supplier').value,quantity:element('purchase-create-quantity').value,unit:element('purchase-create-unit').value,estimated_total:element('purchase-create-estimated').value,reason:element('purchase-create-reason').value,notes:element('purchase-create-notes').value,consent:element('purchase-consent').checked});await afterMutation('purchase',record);status('已提交待审批申请，没有发起真实订单或付款。');});
-  element('purchase-action-form').onsubmit=event=>run.submit(event,async()=>{const action=element('purchase-action').value;const purchase=selected.record,reason=element('purchase-action-reason').value;
+  element('inventory-create-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial;const record=await request('/api/inventory/create',{...teamInput(),code:element('inventory-create-code').value,...readMetadata('inventory-create',true),unit:element('inventory-create-unit').value,quantity:element('inventory-create-quantity').value,consent:element('inventory-consent').checked});await afterMutation('lot',record,token);if(isCurrent(token))status('批次已登记；私人实验和其他空间资料没有公开。');});
+  element('inventory-action').onchange=inventoryActionVisibility;element('inventory-action-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial,target=selected?.record;if(!target)return;const record=await request('/api/inventory/action',{id:target.id,revision:target.revision,action:element('inventory-action').value,quantity:element('inventory-action-quantity').value,...readMetadata('inventory-edit'),reason:element('inventory-action-reason').value});if(!isCurrent(token)||selected?.record!==target)return;await afterMutation('lot',record,token);if(isCurrent(token))status('库存变化已保存为新流水。');});
+  element('purchase-create-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial;const record=await request('/api/inventory/purchase-create',{...teamInput(),name:element('purchase-create-name').value,manufacturer:element('purchase-create-manufacturer').value,catalogue:element('purchase-create-catalogue').value,supplier:element('purchase-create-supplier').value,quantity:element('purchase-create-quantity').value,unit:element('purchase-create-unit').value,estimated_total:element('purchase-create-estimated').value,reason:element('purchase-create-reason').value,notes:element('purchase-create-notes').value,consent:element('purchase-consent').checked});await afterMutation('purchase',record,token);if(isCurrent(token))status('已提交待审批申请，没有发起真实订单或付款。');});
+  element('purchase-action-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial,action=element('purchase-action').value;const purchase=selected.record,reason=element('purchase-action-reason').value;
     if(['cancel','close'].includes(action)&&!await confirmWorkspaceAction(page,action==='close'?'关闭未到货余量':'取消采购申请',
       '此操作仅更新平台采购台账。实际供应商订单需另行处理。'))return;
-    if(selected?.record!==purchase)return;
-    const record=await request('/api/inventory/purchase-action',{id:purchase.id,revision:purchase.revision,action,reason});await afterMutation('purchase',record);status('采购处理已保存，历史申请与到货记录未覆盖。');});
-  element('receive-mode').onchange=receiveVisibility;element('inventory-receive-form').onsubmit=event=>run.submit(event,async()=>{const existing=element('receive-mode').value==='existing',target=targets.find(lot=>lot.id===element('receive-lot').value),result=await request('/api/inventory/receive',{id:selected.record.id,revision:selected.record.revision,reference:element('receive-reference').value,quantity:element('receive-quantity').value,reason:element('receive-reason').value,...existing?{lot_id:element('receive-lot').value,lot_revision:target?.revision}:{code:element('receive-code').value,lot:element('receive-lot-number').value,expires_on:element('receive-expires').value,minimum:element('receive-minimum').value,storage:element('receive-storage').value,notes:element('receive-notes').value}});await afterMutation('purchase',result.purchase);status(result.replayed?'此到货编号已记账，本次仅返回现状，没有重复入库。':'到货数量、库存与采购状态已在同一事务内保存。');});
+    if(!isCurrent(token)||selected?.record!==purchase)return;
+    const record=await request('/api/inventory/purchase-action',{id:purchase.id,revision:purchase.revision,action,reason});if(!isCurrent(token)||selected?.record!==purchase)return;await afterMutation('purchase',record,token);if(isCurrent(token))status('采购处理已保存，历史申请与到货记录未覆盖。');});
+  element('receive-mode').onchange=receiveVisibility;element('inventory-receive-form').onsubmit=event=>run.submit(event,async()=>{const token=viewSerial,purchase=selected?.record;if(!purchase)return;const existing=element('receive-mode').value==='existing',target=targets.find(lot=>lot.id===element('receive-lot').value),result=await request('/api/inventory/receive',{id:purchase.id,revision:purchase.revision,reference:element('receive-reference').value,quantity:element('receive-quantity').value,reason:element('receive-reason').value,...existing?{lot_id:element('receive-lot').value,lot_revision:target?.revision}:{code:element('receive-code').value,lot:element('receive-lot-number').value,expires_on:element('receive-expires').value,minimum:element('receive-minimum').value,storage:element('receive-storage').value,notes:element('receive-notes').value}});if(!isCurrent(token)||selected?.record!==purchase)return;await afterMutation('purchase',result.purchase,token);if(isCurrent(token))status(result.replayed?'此到货编号已记账，本次仅返回现状，没有重复入库。':'到货数量、库存与采购状态已在同一事务内保存。');});
   element('inventory-detail-refresh').onclick=async event=>{if(await mayReplace(event.currentTarget))run(()=>loadLot(selected.record.id));};element('purchase-detail-refresh').onclick=async event=>{if(await mayReplace(event.currentTarget))run(()=>loadPurchase(selected.record.id));};
   for(const [id,kind,route] of [['inventory-export','lot','/api/inventory/archive'],['purchase-export','purchase','/api/inventory/purchase-archive']])element(id).onclick=()=>run(async()=>{const archive=await request(route,{id:selected.record.id});saveBlob(new Blob([JSON.stringify(archive,null,2)],{type:'application/json'}),'ColorLens-'+kind+'-'+selected.record.id+'.json');status('已主动导出单份台账，不是整个空间备份或财务凭证。');});
   page.addEventListener('input',event=>{if(event.target.closest('form')&&!event.target.closest('#inventory-filter-form'))dirty=true;});window.addEventListener('beforeunload',event=>{if(dirty||page.inert){event.preventDefault();event.returnValue='';}});
-  return {open,mayReplace};
+  function leave(){viewSerial++;dirty=false;}
+  return {open,mayReplace,leave};
 }

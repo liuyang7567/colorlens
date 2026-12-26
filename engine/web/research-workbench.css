@@ -1068,3 +1068,17 @@ html[data-workbench-theme] .cloud-gate .auth-header::after {
   html[data-workbench-theme] #notebook-dashboard .notebook-stats > div { padding-right:6px; }
   .dashboard-tools .workspace-tool { flex-direction:row; }
 }
+
+/* Keep specimen pixels and measurement readouts separate from interface effects. */
+html[data-workbench-theme] #photo-workspace :is(.image-stage,.studio-views,.results-panel,.metrics) {
+  isolation:isolate;
+}
+html[data-workbench-theme] #photo-workspace .image-stage { contain:paint; }
+html[data-workbench-theme] #analysis-view .metrics :is(.metric-label,.metric small) {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+html[data-workbench-theme] #photo-workspace .image-stage canvas:focus-visible {
+  outline:3px solid var(--focus) !important;
+  outline-offset:-3px !important;
+}

@@ -2117,7 +2117,8 @@
  <p id="ls-tip">\u76F4\u64AD\u753B\u9762\u7ECF\u8FC7\u538B\u7F29\u3002\u5EFA\u8BAE\u56FA\u5B9A\u673A\u4F4D\u548C\u5149\u6E90\uFF0C\u4F7F\u7528\u9AD8\u6E05\u539F\u56FE\u590D\u6838\u3002</p>
  <div id="ls-banner" role="status" hidden></div>
  </div><div class="ls-aside"><div class="ls-tabs">${btn("connect", "\u8FDE\u63A5")}${btn("observe", "\u6D4B\u8272")}${btn("archive", "\u5F52\u6863")}${btn("video", "\u5F55\u50CF")}</div>
- <div class="ls-panels"><div id="ls-p-connect"><h3 id="ls-peer">\u8FDE\u63A5\u5DE5\u4F5C\u53F0</h3>${connect}
+ <div class="ls-panels"><div id="ls-conflict" hidden><p role="alert"><strong id="ls-owner"></strong></p>${btn("return", "\u8FD4\u56DE\u539F\u5B9E\u9A8C\u7EE7\u7EED\u91C7\u96C6", "go wide")}</div>
+ <div id="ls-p-connect"><h3 id="ls-peer">\u8FDE\u63A5\u5DE5\u4F5C\u53F0</h3>${connect}
  <details><summary>\u5982\u4F55\u5F00\u59CB\u548C\u7ED3\u675F\u76F4\u64AD</summary><p>1\u3000\u7535\u8111\u542F\u52A8\u63A5\u6536\uFF0C\u624B\u673A\u914D\u5BF9\u3002\u914D\u5BF9\u7801\u4EC5\u80FD\u4F7F\u7528\u4E00\u6B21\uFF0C\u6709\u6548\u671F 2 \u5206\u949F\u3002</p><p>2\u3000\u590D\u5236\u5730\u5740\uFF0C\u5728\u5C0F\u7C73\u773C\u955C App \u7684\u81EA\u5B9A\u4E49 RTMP \u76F4\u64AD\u8BBE\u7F6E\u4E2D\u7C98\u8D34\u5B8C\u6574\u5730\u5740\u5E76\u5F00\u64AD\u3002\u8BF7\u52FF\u5916\u4F20\u6216\u4FDD\u7559\u526A\u8D34\u677F\u5185\u5BB9\u3002</p><p>3\u3000\u68C0\u67E5\u662F\u5426\u6536\u5230\u753B\u9762\u3002\u82E5\u4E00\u76F4\u7B49\u5F85\uFF0C\u8BF7\u786E\u8BA4\u8BBE\u5907\u5728\u540C\u4E00\u7F51\u6BB5\u3001\u8DEF\u7531\u5668\u5141\u8BB8\u8BBE\u5907\u4E92\u8BBF\u3001\u4E13\u7528\u7F51\u7EDC\u5141\u8BB8\u63A5\u6536\u7AEF\u53E3 1935 \u548C\u914D\u5BF9\u7AEF\u53E3 45847\u3002</p><p>4\u3000\u7ED3\u675F\u5F55\u50CF\u540E\u5728\u5B98\u65B9 App \u505C\u64AD\uFF0C\u518D\u5728\u7535\u8111\u505C\u6B62\u63A5\u6536\u3002\u65AD\u5F00\u624B\u673A\u914D\u5BF9\u4E0D\u4F1A\u4F7F\u5DF2\u590D\u5236\u7684\u63A8\u6D41\u5730\u5740\u5931\u6548\u3002</p></details></div>
  <div id="ls-p-observe" hidden><div class="ls-reading"><div><small>\u540C\u5E27\u8272\u5DEE \xB7 \u0394E00</small><strong id="ls-de">\u2014</strong></div><div><small>\u6B63\u65B9\u5F62\u8FB9\u957F</small><select id="ls-size" aria-label="\u91C7\u6837\u8FB9\u957F">${[9, 17, 25, 41, 65].map((x) => `<option ${x === 25 ? "selected" : ""} value="${x}">${x} px</option>`).join("")}</select></div></div>
  ${row("a", "\u6837\u672C")}${row("b", "\u53C2\u7167")}<p id="ls-point">\u9009\u62E9\u6837\u672C\u6216\u53C2\u7167\uFF0C\u518D\u8F7B\u70B9\u753B\u9762\u3002\u8BFB\u6570\u53D6\u533A\u57DF\u4E2D\u4F4D\u6570\u3002</p>
@@ -2145,7 +2146,17 @@
       if (el(key)) el(key).disabled = !f;
     };
     let zoom = 1, pane = "connect", selected = "a", spots = { a: [0.35, 0.5], b: [0.65, 0.5] }, current = null, readings = null, held = false, loop = null, stamp = 0, until = 0, decoded = 0, sampleAt = 0, trend = false, rows = [], status = {}, source = "", flashTimer, inviting = false;
-    let receiving = false, measureAt = 0, seq = 0, savePending = false, activeEntry = "", going = false, archiveId = "", lookup = 0, hadFrame = false, unfiled = false;
+    let receiving = false, measureAt = 0, seq = 0, savePending = false, going = false, archiveId = "", lookup = 0, hadFrame = false, unfiled = false;
+    let target = null, choices = /* @__PURE__ */ new Map(), openedFor = "", conflict = false, ready = false, selection = 0, searchTimer;
+    const writable = (e) => !!e?.id && !e.deleted && e.data?.status === "draft";
+    const notebookId = () => {
+      const e = book().getEntry();
+      return writable(e) ? e.id : "";
+    };
+    const entryLabel = (e) => [e.data.project || "\u672A\u8BBE\u8BFE\u9898", "\u7F16\u53F7 " + e.id, e.data.title, e.data.date].join(" \xB7 ");
+    const inContext = () => win.open && ready && openedFor === notebookId();
+    const selectedTarget = () => inContext() && !conflict && writable(target) && el("entry").value === target.id;
+    const canSend = () => selectedTarget() || inContext() && !conflict && !target && !el("entry").value && !book().getEntry();
     const frame = el("frame"), ctx = frame.getContext("2d", { willReadFrequently: true }), plot = el("plot");
     function alertUser(message, bad = false, ms = 5800) {
       clearTimeout(flashTimer);
@@ -2155,7 +2166,8 @@
       flashTimer = setTimeout(() => visible("banner", false), ms);
     }
     let savedRows = 0, noteSaved = "", videoVersion = 0, clipRequest = 0, showing = false;
-    const hasDraft = () => savePending || showing || unfiled || rows.length > savedRows || el("note").value !== noteSaved;
+    const dirty = () => unfiled || rows.length > savedRows || el("note").value !== noteSaved;
+    const hasDraft = () => savePending || showing || dirty();
     if (!mobile) window.addEventListener("beforeunload", (event) => {
       if (hasDraft()) {
         event.preventDefault();
@@ -2167,7 +2179,7 @@
       const b = el(name);
       if (!b) return;
       b.onclick = async () => {
-        const replace = ["load", "take", "pin", "getPin", "freeze", "send", "view", "save"].includes(name);
+        const replace = ["load", "take", "pin", "getPin", "freeze", "send", "view", "return", "save"].includes(name);
         if (b.dataset.busy || !win.open || replace && (showing || savePending)) return;
         b.dataset.busy = "1";
         if (replace) showing = true;
@@ -2206,7 +2218,8 @@
         el(key).setAttribute("aria-pressed", key === next);
       }
       win.querySelector(".ls-panels").scrollTop = 0;
-      if (next === "video" && !mobile) clips().catch(fail);
+      if (next === "archive" || next === "video") fitTargetPickers();
+      if (next === "video" && !mobile && ready) clips().catch(fail);
       if (matchMedia("(max-width:760px)").matches && win.scrollTop > win.querySelector(".viewer").offsetHeight) win.scrollTop = 0;
     }
     allowed.forEach((k) => on(k, () => tab(k)));
@@ -2330,7 +2343,10 @@
       spots[selected] = [clamp(x, 0, 1), clamp(y, 0, 1)];
       position();
       measure();
-      if (held) unfiled = true;
+      if (held) {
+        unfiled = true;
+        targetHint();
+      }
     }
     on("zoom", () => {
       zoom = zoom === 1 ? 2 : zoom === 2 ? 4 : 1;
@@ -2350,7 +2366,10 @@
       }
     };
     el("size").onchange = () => {
-      if (held) unfiled = true;
+      if (held) {
+        unfiled = true;
+        targetHint();
+      }
       position();
       measure();
     };
@@ -2372,10 +2391,10 @@
         el(k).querySelector(".lab").textContent = "Lab\u3000\u2014";
       }
     }
-    async function show(item) {
+    async function show(item, intent = selection) {
       const revision = ++decoded, bitmap = await createImageBitmap(item.file);
       try {
-        if (item.kind !== "live" && (!win.open || decoded !== revision)) throw Error("\u5DF2\u53D6\u6D88\u8F7D\u5165\u56FE\u50CF\u3002");
+        if (item.kind !== "live" && (!win.open || decoded !== revision || intent !== selection)) throw Error("\u7A97\u53E3\u6216\u9009\u62E9\u5DF2\u53D8\u5316\uFF0C\u5DF2\u53D6\u6D88\u8F7D\u5165\u56FE\u50CF\u3002");
         if (decoded !== revision || !win.open || item.kind === "live" && (held || document.hidden || performance.now() - stamp >= 3e3)) return;
         if (Math.min(bitmap.width, bitmap.height) < 9 || bitmap.width * bitmap.height > 24e6) throw Error("\u8BF7\u4F7F\u7528\u8FB9\u957F\u81F3\u5C11 9 px \u4E14\u4E0D\u8D85\u8FC7 2400 \u4E07\u50CF\u7D20\u7684\u7167\u7247\u3002");
         if (item.kind === "file") {
@@ -2423,6 +2442,11 @@
     }
     function render() {
       const s = status, live = !!s.live, connected = mobile ? s.paired : s.running, record = s.recording;
+      visible("conflict", conflict);
+      if (conflict) {
+        const message = "\u672A\u5F52\u6863\u5185\u5BB9\u5C5E\u4E8E\u300C" + entryLabel(target) + "\u300D\u3002\u5F53\u524D\u7B14\u8BB0\u4E0D\u540C\u6216\u539F\u5B9E\u9A8C\u4E0D\u53EF\u5199\uFF0C\u5DF2\u6682\u505C\u4FDD\u5B58\uFF0C\u8BF7\u8FD4\u56DE\u539F\u5B9E\u9A8C\u3002";
+        if (el("owner").textContent !== message) el("owner").textContent = message;
+      }
       visible("zoom", !!current);
       visible("nudge", !!current && !rows.length);
       visible("shared", !!s.paired && (live || !!s.shared));
@@ -2464,7 +2488,7 @@
         el("invite").textContent = s.paired ? s.here ? "\u624B\u673A\u5DF2\u914D\u5BF9" : "\u624B\u673A\u5DF2\u914D\u5BF9 \xB7 \u6682\u79BB" : until ? "\u5237\u65B0\u914D\u5BF9\u7801" : "\u663E\u793A\u914D\u5BF9\u7801";
         enable("invite", !s.paired && !inviting);
         visible("revoke", !!s.paired || !!until);
-        enable("record", live && !record);
+        enable("record", live && !record && inContext() && !conflict && el("collection").value);
         enable("finish", !!record);
         enable("split", !record);
         enable("audio", s.audio && !record);
@@ -2479,14 +2503,17 @@
       if (record) el("rec").textContent = "\u25CF " + (record.phase === "starting" ? "\u51C6\u5907\u5F55\u50CF" : record.phase === "finalizing" ? "\u6B63\u5728\u4FDD\u5B58" : "\u5F55\u50CF " + mmss(record.seconds)) + (record.audio ? " \xB7 \u6709\u58F0" : " \xB7 \u9759\u97F3");
       enable("freeze", !savePending && (held || live && current));
       el("freeze").textContent = held ? connected ? "\u8FD4\u56DE\u5B9E\u65F6" : "\u5173\u95ED\u56FE\u50CF" : "\u51BB\u7ED3\u5F53\u524D\u5E27";
-      enable("save", held && readings && !savePending && activeEntry);
-      enable("send", held && current && !savePending);
-      enable("view", !!activeEntry);
+      enable("save", held && readings && !savePending && selectedTarget());
+      enable("send", held && current && !savePending && canSend());
+      enable("view", inContext() && target);
+      enable("return", inContext() && target);
+      for (const key of ["entry", "collection", "new"]) enable(key, inContext() && !conflict);
       enable("trend", !held && live && current && rows.length < 7200);
       enable("csv", rows.length);
       enable("reset", rows.length);
       enable("size", !rows.length);
       enable("period", !trend);
+      targetHint();
       nav.classList.toggle("ls-running", !!connected);
       nav.title = record ? "\u5F55\u50CF\u4E2D \xB7 " + mmss(record.seconds) : connected ? "\u773C\u955C\u91C7\u96C6\u4E2D" : "\u773C\u955C\u91C7\u96C6";
     }
@@ -2505,10 +2532,7 @@
         if (generation !== seq || !win.open) return;
         if (s.live && performance.now() - start + s.age >= 3e3) s.live = false;
         if (s.error && s.error !== status.error) alertUser(s.error, true);
-        if (!mobile && status.recording?.id !== s.recording?.id) {
-          if (s.phoneJob) el("collection").value = "inbox";
-          clips().catch(fail);
-        }
+        if (!mobile && ready && status.recording?.id !== s.recording?.id) clips().catch(fail);
         if (!s.live) {
           pause();
           if (!held && current) suspend();
@@ -2678,11 +2702,12 @@
       refresh();
     });
     for (const key of ["pin", "getPin"]) on(key, async () => {
+      const intent = selection;
       if (unfiled && held && !await ask("\u5207\u6362\u5230\u5171\u4EAB\u753B\u9762\uFF1F", "\u672C\u673A\u51BB\u7ED3\u5E27\u8FD8\u672A\u5F52\u6863\uFF0C\u5207\u6362\u540E\u5C06\u88AB\u66FF\u6362\u3002", "\u5207\u6362")) return;
       const pin = await call(key);
       if (!pin.jpeg) throw Error("\u914D\u5BF9\u6216\u5171\u4EAB\u5DF2\u7ED3\u675F\u3002");
       if (rows.length && rows[0].source !== pin.source) throw Error("\u6765\u6E90\u53D8\u5316\uFF0C\u8BF7\u5148\u5BFC\u51FA\u5E76\u6E05\u7A7A\u73B0\u6709\u66F2\u7EBF\u3002");
-      if (!win.open) return;
+      if (!win.open || intent !== selection) return;
       const previous = held;
       pause();
       held = true;
@@ -2719,15 +2744,23 @@
       tab("observe");
       render();
     });
+    let photoIntent = null;
     on("load", async () => {
+      const intent = selection;
       if (rows.length) throw Error("\u5207\u6362\u56FE\u50CF\u524D\uFF0C\u8BF7\u5BFC\u51FA\u5E76\u6E05\u7A7A\u91C7\u6837\u66F2\u7EBF\u3002");
       if (unfiled && !await ask("\u66F4\u6362\u56FE\u50CF\uFF1F", "\u5F53\u524D\u5E27\u8FD8\u672A\u5F52\u6863\u3002", "\u9009\u62E9\u7167\u7247")) return;
+      if (intent !== selection || !win.open) return;
+      photoIntent = intent;
       el("input").click();
     });
+    el("input").oncancel = () => {
+      photoIntent = null;
+    };
     el("input").onchange = async () => {
-      const file = el("input").files[0];
+      const file = el("input").files[0], intent = photoIntent ?? selection;
+      photoIntent = null;
       el("input").value = "";
-      if (!file) return;
+      if (!file || intent !== selection) return;
       if (showing || savePending || !win.open || rows.length) return;
       showing = true;
       const prev = held;
@@ -2747,17 +2780,33 @@
       }
     };
     on("send", async () => {
-      if (!held || !current || state.busy || window.ColorLensLesson?.active) throw Error("\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u5206\u6790\u6216\u9000\u51FA\u7EC3\u4E60\uFF0C\u518D\u6253\u5F00\u51BB\u7ED3\u5E27\u3002");
-      if (state.asset && !state.asset.simulated && !state.savedId) throw Error("\u663E\u8272\u9875\u8FD8\u6709\u672A\u4FDD\u5B58\u7684\u56FE\u50CF\u3002\u8BF7\u5148\u4FDD\u5B58\u6216\u79FB\u9664\uFF0C\u51BB\u7ED3\u5E27\u4F1A\u4FDD\u7559\u5728\u6B64\u5904\u3002");
-      if (!await ask("\u6253\u5F00\u56FE\u50CF\u663E\u8272\u5206\u6790\uFF1F", "\u5C06\u8F7D\u5165\u5F53\u524D\u56FE\u50CF\u3002\u663E\u8272\u9875\u53EF\u91CD\u65B0\u6846\u9009\u533A\u57DF\u3001\u590D\u6838\u539F\u56FE\u5E76\u4FDD\u5B58\u5FEB\u7167\u3002\u539F\u9875\u5DF2\u4FDD\u5B58\u7684\u5FEB\u7167\u4F1A\u4FDD\u7559\u3002", "\u6253\u5F00\u5206\u6790")) return;
-      const item = current;
-      win.close();
+      if (!canSend() || !held || !current) return;
+      const id = target?.id || "", item = current, caption = el("note").value, intent = ++selection;
+      const unchanged = () => intent === selection && held && current === item && el("note").value === caption && el("entry").value === id && canSend();
+      function check2() {
+        if (!unchanged()) throw Error("\u91C7\u96C6\u5185\u5BB9\u6216\u5B9E\u9A8C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u540E\u518D\u8F6C\u5206\u6790\u3002");
+        if (state.busy || window.ColorLensLesson?.active) throw Error("\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u5206\u6790\u6216\u9000\u51FA\u7EC3\u4E60\uFF0C\u518D\u6253\u5F00\u51BB\u7ED3\u5E27\u3002");
+        if (state.asset && !state.asset.simulated && !state.savedId) throw Error("\u663E\u8272\u9875\u8FD8\u6709\u672A\u4FDD\u5B58\u7684\u56FE\u50CF\u3002\u8BF7\u5148\u4FDD\u5B58\u6216\u79FB\u9664\uFF0C\u51BB\u7ED3\u5E27\u4F1A\u4FDD\u7559\u5728\u6B64\u5904\u3002");
+      }
+      check2();
+      const owner = id ? "\u5206\u6790\u5C06\u5173\u8054\u5230\u5B9E\u9A8C\u300C" + entryLabel(target) + "\u300D\u3002" : "\u72EC\u7ACB\u5206\u6790\uFF0C\u4FDD\u5B58\u65F6\u5C06\u65B0\u5EFA\u5B9E\u9A8C\u3002";
+      if (!await ask("\u6253\u5F00\u56FE\u50CF\u663E\u8272\u5206\u6790\uFF1F", owner + "\u5C06\u8F7D\u5165\u5F53\u524D\u56FE\u50CF\u548C\u5907\u6CE8\uFF0C\u539F\u9875\u5DF2\u4FDD\u5B58\u7684\u5FEB\u7167\u4F1A\u4FDD\u7559\u3002", "\u6253\u5F00\u5206\u6790")) return;
+      check2();
+      if (id && notebookId() !== id) {
+        await book().openEntry(id);
+        if (!win.open || notebookId() !== id) throw Error("\u672A\u80FD\u5207\u6362\u5230\u9009\u5B9A\u7684\u53EF\u5199\u5B9E\u9A8C\uFF0C\u56FE\u50CF\u672A\u8F6C\u5165\u5206\u6790\u3002");
+        openedFor = id;
+        check2();
+      }
+      win.inert = true;
       try {
-        if (!await book().receiveFrame(item.file)) throw Error("\u672A\u5207\u6362\u5230\u663E\u8272\u5206\u6790\u3002\u53EF\u8FD4\u56DE\u773C\u955C\u91C7\u96C6\u7EE7\u7EED\u64CD\u4F5C\u3002");
+        if (!await book().receiveFrame(item.file)) throw Error("\u672A\u8F6C\u5165\u663E\u8272\u5206\u6790\uFF0C\u91C7\u96C6\u539F\u7A3F\u5DF2\u4FDD\u7559\u3002");
+        if (!unchanged() || notebookId() !== id || (book().analysisLink().entry_id || "") !== id) throw Error("\u5206\u6790\u5F52\u5C5E\u5DF2\u53D8\u5316\uFF0C\u672A\u586B\u5165\u91C7\u96C6\u5907\u6CE8\uFF0C\u8BF7\u6838\u5BF9\u5B9E\u9A8C\u3002");
         document.getElementById("experiment-device").value = item.kind === "file" ? "\u672C\u673A\u5BFC\u5165" : item.kind === "movie" ? "\u672C\u673A\u5F55\u50CF\u53D6\u5E27 \xB7 " + item.seconds.toFixed(2) + " s" : "\u773C\u955C\u76F4\u64AD \xB7 \u538B\u7F29\u5E27";
-        document.getElementById("experiment-notes").value = el("note").value + "\n" + new Date(item.time).toISOString() + (item.kind === "file" ? " \u5BFC\u5165\u65F6\u95F4" : item.kind === "movie" ? " \u5F55\u50CF\u53D6\u5E27\u65F6\u95F4 \xB7 " + item.seconds.toFixed(3) + " s" : " \u63A5\u6536\u65F6\u95F4 \xB7 \u4EC5\u4F9B\u540C\u5E27\u6BD4\u8F83");
-      } catch (e) {
-        window.toast(e.message, true);
+        document.getElementById("experiment-notes").value = caption + "\n" + new Date(item.time).toISOString() + (item.kind === "file" ? " \u5BFC\u5165\u65F6\u95F4" : item.kind === "movie" ? " \u5F55\u50CF\u53D6\u5E27\u65F6\u95F4 \xB7 " + item.seconds.toFixed(3) + " s" : " \u63A5\u6536\u65F6\u95F4 \xB7 \u4EC5\u4F9B\u540C\u5E27\u6BD4\u8F83");
+        win.close();
+      } finally {
+        win.inert = false;
       }
     });
     const movie = el("movie");
@@ -2777,16 +2826,16 @@
       enable("take", false);
       el("duration").textContent = "\u6B63\u5728\u5B9A\u4F4D\u2026";
       let frame2;
-      const target = +el("slider").value;
+      const target2 = +el("slider").value;
       try {
-        frame2 = await call("movieFrame", { millis: target, preview: true });
+        frame2 = await call("movieFrame", { millis: target2, preview: true });
       } catch (e) {
         if (id !== seekId) return;
         el("duration").textContent = "\u5B9A\u4F4D\u5931\u8D25\uFF0C\u8BF7\u8C03\u6574\u65F6\u95F4\u91CD\u8BD5\u3002";
         el("still").removeAttribute("src");
         throw e;
       }
-      if (seekId !== id || !fileMeta || +el("slider").value !== target) return;
+      if (seekId !== id || !fileMeta || +el("slider").value !== target2) return;
       el("still").src = "data:image/jpeg;base64," + frame2.base64;
       el("duration").textContent = `${(frame2.millis / 1e3).toFixed(3)} / ${(fileMeta.duration / 1e3).toFixed(3)} s`;
       enable("take", true);
@@ -2872,12 +2921,13 @@
       if (Number.isFinite(movie.duration)) movie.currentTime = clamp(movie.currentTime + n, 0, Math.max(0, movie.duration - 0.01));
     });
     on("take", async () => {
+      const intent = selection;
       movie.pause();
       if (rows.length) throw Error("\u8BF7\u5148\u5BFC\u51FA\u5E76\u6E05\u7A7A\u76F4\u64AD\u66F2\u7EBF\uFF0C\u518D\u9009\u53D6\u5F55\u50CF\u753B\u9762\u3002");
       if (held && current && unfiled && !await ask("\u4F7F\u7528\u5F55\u50CF\u753B\u9762\uFF1F", "\u5F53\u524D\u51BB\u7ED3\u5E27\u672A\u4FDD\u5B58\uFF0C\u7EE7\u7EED\u5C06\u66FF\u6362\u5B83\u3002", "\u66FF\u6362")) return;
       if (mobile) {
-        const origin = fileMeta, target = +el("slider").value, grab = await call("movieFrame", { millis: target, preview: false });
-        if (!win.open || !origin || fileMeta !== origin || +el("slider").value !== target || rows.length) return;
+        const origin = fileMeta, target2 = +el("slider").value, grab = await call("movieFrame", { millis: target2, preview: false });
+        if (!win.open || intent !== selection || !origin || fileMeta !== origin || +el("slider").value !== target2 || rows.length) return;
         const previous2 = held;
         held = true;
         try {
@@ -2902,6 +2952,7 @@
       tmp.getContext("2d").drawImage(movie, 0, 0, w, h);
       const file = await new Promise((resolve) => tmp.toBlob(resolve, "image/png"));
       tmp.width = 1;
+      if (!win.open || intent !== selection) return;
       if (!file || file.size > 20 * 1024 * 1024) throw Error("\u65E0\u6CD5\u751F\u6210 20 MB \u4EE5\u5185\u7684\u65E0\u635F\u56FE\u50CF\u3002");
       const previous = held;
       held = true;
@@ -2942,57 +2993,121 @@
       return "\uFEFF" + [header, ...rows.map((r) => [new Date(r.time).toISOString(), r.regions[0].x, r.regions[0].y, r.regions[1].x, r.regions[1].y, r.regions[0].w, ...r.a.rgb, ...r.a.lab, ...r.b.rgb, ...r.b.lab, r.de, r.a.status, r.b.status].join(","))].join("\r\n");
     }
     on("csv", () => saveBlob(new Blob([csv()], { type: "text/csv;charset=utf-8" }), "\u773C\u955C\u8272\u5DEE\u8D8B\u52BF-" + Date.now() + ".csv"));
-    async function entries(pick = activeEntry) {
-      const token = ++lookup;
-      const result = await request("/api/notebook?status=draft&trash=0&offset=0&q=" + encodeURIComponent(el("search").value.trim()));
-      if (token !== lookup) return;
-      const list = el("entry");
-      list.replaceChildren(new Option("\u9009\u62E9\u5B9E\u9A8C\u8349\u7A3F", ""), ...result.entries.map((e) => new Option(e.data.title + " \xB7 " + e.data.date, e.id)));
-      list.value = pick;
-      if (!list.value) list.value = "";
-      activeEntry = list.value;
-      if (!mobile) {
-        const c = el("collection");
-        const old = c.value;
-        c.replaceChildren(new Option("\u5F55\u50CF\u6536\u4EF6\u7BB1", "inbox"), ...result.entries.map((e) => new Option(e.data.title, e.id)));
-        c.value = activeEntry || old;
-        if (!c.value) c.value = "inbox";
-        await collections();
+    const initialHint = el("savehint").textContent;
+    let receipt = "";
+    function targetHint() {
+      const hint = openedFor !== notebookId() ? "\u7B14\u8BB0\u5DF2\u5207\u6362\uFF0C\u8BF7\u8FD4\u56DE\u540E\u91CD\u65B0\u8FDB\u5165\u91C7\u96C6\u3002" : !ready ? "\u6B63\u5728\u6838\u5BF9\u5B9E\u9A8C\u5F52\u5C5E\u2026" : dirty() ? "\u672A\u5F52\u6863 \xB7 " + (target ? entryLabel(target) : "\u8BF7\u9009\u62E9\u6216\u65B0\u5EFA\u5B9E\u9A8C") : archiveId && archiveId === target?.id ? receipt : initialHint;
+      if (el("savehint").textContent !== hint) el("savehint").textContent = hint;
+    }
+    function fitTargetPickers() {
+      for (const key of ["entry", "collection"]) {
+        const button = el(key)?.nextElementSibling?.querySelector(".spectral-select-trigger");
+        if (!button) continue;
+        button.style.width = "100%";
+        const text = button.querySelector("span");
+        if (text) Object.assign(text.style, { whiteSpace: "normal", overflowWrap: "anywhere" });
       }
+    }
+    function showTargets(videoId = el("collection")?.value) {
+      const list = el("entry"), video = el("collection"), prior = video?.selectedOptions[0];
+      const options = () => Array.from(choices.values(), (e) => new Option(entryLabel(e), e.id));
+      list.replaceChildren(new Option("\u9009\u62E9\u5B9E\u9A8C\u8349\u7A3F", ""), ...options());
+      list.value = target?.id || "";
+      if (video) {
+        video.replaceChildren(new Option("\u5F55\u50CF\u6536\u4EF6\u7BB1", "inbox"), ...options());
+        if (videoId && videoId !== "inbox" && !choices.has(videoId) && prior?.value === videoId) video.add(prior);
+        video.value = videoId || list.value || "inbox";
+      }
+      fitTargetPickers();
+      ready = true;
       render();
+      if (pane === "video" && !mobile) clips().catch(fail);
     }
-    async function collections() {
-      const picker = el("collection");
-      const { items } = await call("collections");
-      for (const group of items) if (!Array.from(picker.options).some((x) => x.value === group.entry)) picker.add(new Option(group.name || "\u5386\u53F2\u5B9E\u9A8C \xB7 " + group.entry.slice(0, 8), group.entry));
+    async function entries(intent = selection) {
+      const token = ++lookup, valid = () => win.open && token === lookup && openedFor === notebookId();
+      try {
+        const result = await request("/api/notebook?status=draft&trash=0&offset=0&q=" + encodeURIComponent(el("search").value.trim()));
+        if (!valid()) return;
+        const next = new Map(result.entries.filter(writable).map((e) => [e.id, e]));
+        if (target && !next.has(target.id) && !ready) {
+          const id = target.id;
+          const detail = await request("/api/notebook/entry/" + id).catch((e) => {
+            if (e.status !== 404) throw e;
+          });
+          if (!valid()) return;
+          if (detail?.id === id && writable(detail)) next.set(id, detail);
+          else if (dirty()) conflict = true;
+          else target = null;
+        }
+        if (target) {
+          target = next.get(target.id) || target;
+          next.set(target.id, target);
+        }
+        choices = next;
+        showTargets();
+        if (mobile) return;
+        const { items } = await call("collections");
+        if (!valid()) return;
+        const picker = el("collection");
+        for (const group of items) if (!Array.from(picker.options).some((x) => x.value === group.entry))
+          picker.add(new Option((group.name || "\u5386\u53F2\u5B9E\u9A8C") + " \xB7 \u7F16\u53F7 " + group.entry, group.entry));
+      } catch (e) {
+        if (valid() && intent === selection) fail(e);
+      }
     }
-    let searchTimer;
     el("search").oninput = () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => entries().catch(fail), 300);
+      lookup++;
+      searchTimer = setTimeout(entries, 300, selection);
     };
     el("entry").onchange = () => {
-      activeEntry = el("entry").value;
-      if (!mobile) el("collection").value = activeEntry || "inbox";
+      if (!inContext() || conflict) {
+        el("entry").value = target?.id || "";
+        return;
+      }
+      const next = choices.get(el("entry").value);
+      if (target && dirty() && !next) {
+        el("entry").value = target.id;
+        return;
+      }
+      selection++;
+      target = next || null;
+      visible("banner", false);
+      if (!mobile) el("collection").value = target?.id || "inbox";
       render();
     };
     on("new", async () => {
+      if (!inContext() || conflict) return;
       const title = el("name").value.trim();
       if (!title) throw Error("\u8BF7\u8F93\u5165\u65B0\u5B9E\u9A8C\u540D\u79F0\u3002");
+      clearTimeout(searchTimer);
+      const token = ++lookup, intent = ++selection, valid = () => inContext() && token === lookup && intent === selection && el("name").value.trim() === title;
       await book().flush();
-      const entry = await request("/api/notebook/create", { data: { title, date: date(), kind: "course" } });
+      if (!valid()) return;
+      const entry = await request("/api/notebook/create", { data: { title, date: date(), kind: "course" } }).catch((e) => {
+        if (valid()) throw e;
+      });
+      if (!valid()) return;
+      if (!writable(entry)) throw Error("\u65B0\u5B9E\u9A8C\u6682\u4E0D\u53EF\u5199\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u3002");
       el("name").value = "";
       el("search").value = "";
-      await entries(entry.id);
-      alertUser("\u5B9E\u9A8C\u5DF2\u5EFA\u597D\uFF0C\u5DF2\u9009\u4E2D\u300C" + title + "\u300D\u3002");
+      selection++;
+      target = entry;
+      choices.set(entry.id, entry);
+      showTargets(entry.id);
+      alertUser("\u5B9E\u9A8C\u5DF2\u5EFA\u597D\uFF0C\u5DF2\u9009\u4E2D\u300C" + entryLabel(entry) + "\u300D\u3002");
+      entries();
     });
-    el("note").oninput = () => {
-      unfiled = true;
-    };
+    el("note").oninput = targetHint;
     on("save", async () => {
-      if (!held || !readings || !activeEntry || !current) return;
-      const entryId = activeEntry, shot = current, data = readings, caption = el("note").value;
-      const files = [], name = (shot.kind === "file" ? "\u5BFC\u5165\u7167\u7247" : shot.kind === "movie" ? "\u5F55\u50CF\u53D6\u5E27" : "\u773C\u955C\u51BB\u7ED3\u5E27") + "-" + shot.time;
+      if (!held || !readings || !selectedTarget() || !current) return;
+      const entryId = target.id, shot = current, data = readings, caption = el("note").value, intent = selection;
+      const sameTarget = () => selection === intent && selectedTarget() && target.id === entryId;
+      const verify = (e) => {
+        if (e?.id !== entryId || !writable(e)) throw Error("\u5F52\u6863\u76EE\u6807\u4E0D\u4E00\u81F4\u6216\u5DF2\u4E0D\u53EF\u5199\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u3002");
+        return e;
+      };
+      const files = [], addedFiles = [], name = (shot.kind === "file" ? "\u5BFC\u5165\u7167\u7247" : shot.kind === "movie" ? "\u5F55\u50CF\u53D6\u5E27" : "\u773C\u955C\u51BB\u7ED3\u5E27") + "-" + shot.time;
       const series = rows.filter((r) => r.source === shot.source && r.width === frame.width && r.height === frame.height);
       if (rows.length && !series.length) throw Error("\u5DF2\u6709\u66F2\u7EBF\u4E0E\u672C\u5E27\u7684\u6765\u6E90\u6216\u5206\u8FA8\u7387\u4E0D\u540C\u3002\u8BF7\u5148\u5BFC\u51FA\u5E76\u6E05\u7A7A\u66F2\u7EBF\u3002");
       const info = {
@@ -3022,48 +3137,78 @@
       render();
       try {
         await book().flush();
-        let entry = await request("/api/notebook/entry/" + entryId);
+        if (!sameTarget()) return;
+        let entry = verify(await request("/api/notebook/entry/" + entryId));
         const bytes = new Uint8Array(await shot.file.arrayBuffer());
         info.sha256 = await sha(bytes);
         info.filename = name + "." + shot.file.name.split(".").at(-1).toLowerCase();
         const add = async (filename, content) => {
           const hash = await sha(content);
-          if (!entry.attachments.some((x) => x.filename === filename && x.sha256 === hash)) entry = (await uploadFile(entry, filename, content)).entry;
+          if (!files.length && !sameTarget()) throw Error("\u5B9E\u9A8C\u5DF2\u5207\u6362\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002");
+          if (!entry.attachments.some((x) => x.filename === filename && x.sha256 === hash)) {
+            entry = verify((await uploadFile(entry, filename, content)).entry);
+            addedFiles.push({ filename, hash });
+          }
           files.push({ filename, hash });
         };
         await add(info.filename, bytes);
         await add(name + "-\u8BFB\u6570.json", new TextEncoder().encode(JSON.stringify(info, null, 2)));
         if (seriesCSV) await add(name + "-\u8D8B\u52BF.csv", new TextEncoder().encode(seriesCSV));
-        const check2 = await request("/api/notebook/entry/" + entryId);
-        if (files.some((f) => !check2.attachments.some((x) => x.filename === f.filename && x.sha256 === f.hash))) throw Error("\u9644\u4EF6\u56DE\u8BFB\u4E0D\u4E00\u81F4\u3002");
-        if (book().getEntry()?.id === entryId) await book().openEntry(entryId);
-        if (current === shot && readings === data && el("note").value === caption) unfiled = false;
+        const check2 = verify(await request("/api/notebook/entry/" + entryId));
+        if (files.some((f) => !check2.attachments.some((x) => x.entry_id === entryId && x.filename === f.filename && x.sha256 === f.hash))) throw Error("\u9644\u4EF6\u56DE\u8BFB\u4E0D\u4E00\u81F4\u3002");
+        if (!sameTarget()) return;
+        if (openedFor === entryId) await book().openEntry(entryId);
+        if (!sameTarget()) return;
+        const unchanged = current === shot && readings === data && el("note").value === caption;
+        unfiled = !unchanged;
         if (seriesCSV && series[0] === rows[0]) savedRows = series.length;
         noteSaved = caption;
         archiveId = entryId;
-        el("savehint").textContent = "\u5DF2\u4FDD\u5B58\u81F3\u300C" + entry.data.title + "\u300D \xB7 " + files.length + " \u4E2A\u9644\u4EF6\uFF0C" + now(Date.now());
-        alertUser("\u5DF2\u6838\u5BF9\u56FE\u50CF\u4E0E\u8BFB\u6570\u3002\u53EF\u5728\u5B9E\u9A8C\u7B14\u8BB0\u4E2D\u67E5\u770B\u3002");
+        receipt = "\u5DF2\u4FDD\u5B58\u81F3\u300C" + entryLabel(check2) + "\u300D \xB7 " + files.length + " \u4E2A\u9644\u4EF6\uFF0C" + now(Date.now());
+        if (!dirty()) alertUser("\u5DF2\u6838\u5BF9\u56FE\u50CF\u4E0E\u8BFB\u6570\u3002\u53EF\u5728\u5B9E\u9A8C\u7B14\u8BB0\u4E2D\u67E5\u770B\u3002");
       } catch (e) {
-        if (files.length) throw Error("\u5DF2\u5199\u5165 " + files.length + " \u9879\uFF0C\u8BF7\u68C0\u67E5\u5B9E\u9A8C\u540E\u518D\u91CD\u8BD5\u3002" + e.message);
-        throw e;
+        if (!sameTarget()) return;
+        throw Error("\u5DF2\u5199\u5165 " + addedFiles.length + " \u9879\uFF0C\u8BF7\u68C0\u67E5\u5B9E\u9A8C\u540E\u518D\u91CD\u8BD5\u3002" + e.message);
       } finally {
         savePending = false;
         render();
       }
     });
-    on("view", async () => {
-      if (activeEntry) {
-        await book().openEntry(activeEntry);
+    async function viewTarget(resume) {
+      if (!inContext() || !target || el("entry").value !== target.id) return;
+      const id = target.id, intent = ++selection;
+      await book().openEntry(id);
+      if (!win.open || selection !== intent || book().getEntry()?.id !== id) return;
+      if (!resume || notebookId() !== id) {
         win.close();
+        return;
       }
-    });
-    if (!mobile) el("collection").onchange = () => clips().catch(fail);
+      openedFor = id;
+      conflict = false;
+      render();
+      tab("archive");
+    }
+    on("view", () => viewTarget(false));
+    on("return", () => viewTarget(true));
+    if (!mobile) el("collection").onchange = () => {
+      selection++;
+      clips().catch(fail);
+    };
     async function clips() {
-      if (mobile) return;
-      const check2 = ++clipRequest, entry = el("collection").value || "inbox", result = await call("list", { entry });
-      if (check2 !== clipRequest || entry !== (el("collection").value || "inbox")) return;
+      if (mobile || !ready || !win.open) return;
+      const check2 = ++clipRequest, entry = el("collection").value, intent = selection;
+      if (!entry) return;
+      const valid = () => check2 === clipRequest && entry === el("collection").value && win.open;
       const list = el("clips");
       list.replaceChildren();
+      let result;
+      try {
+        result = await call("list", { entry });
+      } catch (e) {
+        if (valid() && intent === selection) throw e;
+        return;
+      }
+      if (!valid()) return;
       if (!result.clips.length) list.append(make("p", "\u6B64\u5904\u6682\u65E0\u5F55\u50CF\u3002"));
       for (const c of result.clips) {
         const box = make("div", null, "ls-clip");
@@ -3095,8 +3240,16 @@
       }
     }
     on("record", async () => {
-      const dest = el("collection").selectedOptions[0], audio = el("audio").checked;
+      const dest = el("collection").selectedOptions[0], audio = el("audio").checked, intent = selection;
+      const valid = () => inContext() && !conflict && intent === selection && dest?.value && dest.value === el("collection").value;
+      if (!valid()) return;
       if (!await ask("\u5F00\u59CB\u672C\u673A\u5F55\u50CF\uFF1F", (audio ? "\u540C\u65F6\u5F55\u5165\u58F0\u97F3\u3002" : "\u672C\u6B21\u4E3A\u9759\u97F3\u5F55\u50CF\u3002") + "\u8BF7\u786E\u8BA4\u6D89\u53CA\u4EBA\u5458\u5DF2\u7ECF\u540C\u610F\u3002\u7247\u6BB5\u5C06\u4FDD\u5B58\u81F3\u300C" + dest.textContent + "\u300D\u3002", "\u5F00\u59CB\u5F55\u50CF")) return;
+      if (!valid()) return;
+      if (dest.value !== "inbox") {
+        const entry = await request("/api/notebook/entry/" + dest.value);
+        if (!valid()) return;
+        if (entry.id !== dest.value || !writable(entry)) throw Error("\u5F55\u50CF\u76EE\u6807\u4E0D\u53EF\u5199\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u5B9E\u9A8C\u6216\u5F55\u50CF\u6536\u4EF6\u7BB1\u3002");
+      }
       await call("record", { entry: dest.value, title: dest.textContent, consent: true, audio, split: el("split").checked });
       el("audio").checked = false;
       await clips();
@@ -3110,9 +3263,10 @@
     });
     for (const [id, seconds] of [["speech", 6], ["long", 30]]) on(id, async () => {
       if (!await ask("\u8BFB\u53D6\u76F4\u64AD\u58F0\u97F3\uFF1F", "\u8BF7\u5148\u786E\u8BA4\u5F55\u97F3\u8BB8\u53EF\u3002\u8BFB\u53D6 " + seconds + " \u79D2\u97F3\u8F68\u540E\u5728\u7535\u8111\u79BB\u7EBF\u8F6C\u5199\uFF0C\u7ED3\u679C\u9700\u4EBA\u5DE5\u6821\u5BF9\u3002", "\u5F00\u59CB\u542C\u5199")) return;
-      const result = await call("speech", { consent: true, seconds });
+      const intent = selection, result = await call("speech", { consent: true, seconds });
+      if (!win.open || intent !== selection) return;
       el("note").value += (el("note").value ? "\n" : "") + result.text;
-      unfiled = true;
+      targetHint();
       tab("archive");
       alertUser("\u8BF7\u5728\u89C2\u5BDF\u8BB0\u5F55\u4E2D\u6821\u5BF9\u542C\u5199\u5185\u5BB9\u3002");
     });
@@ -3124,18 +3278,38 @@
     async function open() {
       if (win.open) return;
       if (state.busy || window.ColorLensLesson?.active) return window.toast("\u8BF7\u7B49\u5F85\u5F53\u524D\u64CD\u4F5C\u5B8C\u6210\u6216\u9000\u51FA\u6559\u5B66\u6A21\u5F0F\u3002", true);
+      const intent = ++selection;
       try {
         await book().flush();
+        if (intent !== selection || win.open) return;
+        openedFor = notebookId();
+        if (!dirty()) {
+          if (archiveId && archiveId !== openedFor) {
+            held = false;
+            clearImage();
+            resetTrend();
+            el("note").value = noteSaved = "";
+            archiveId = receipt = "";
+          }
+          target = openedFor ? book().getEntry() : null;
+        }
+        conflict = !!target && target.id !== openedFor;
+        ready = false;
+        clearTimeout(searchTimer);
+        el("search").value = "";
+        visible("banner", false);
+        for (const key of ["entry", "collection"]) el(key)?.replaceChildren(new Option("\u6B63\u5728\u6838\u5BF9\u5B9E\u9A8C\u2026", ""));
+        if (!mobile) el("clips").replaceChildren();
         indicator.hidden = true;
         win.showModal();
         win.scrollTop = 0;
-        tab(current ? "observe" : "connect");
+        tab(conflict ? "archive" : current ? "observe" : "connect");
         drawPlot();
         position();
         render();
         refresh();
+        entries();
         if (!mobile) await networks();
-        await entries(activeEntry || book().getEntry()?.id || "");
       } catch (e) {
         if (win.open) fail(e);
         else window.toast(e.message, true);
@@ -3151,6 +3325,12 @@
       if (savePending || showing) e.preventDefault();
     };
     win.onclose = () => {
+      if (win.open) return;
+      selection++;
+      lookup++;
+      clipRequest++;
+      clearTimeout(searchTimer);
+      ready = false;
       movie.pause();
       if (until && !mobile) call("dismiss").catch(() => {
       });

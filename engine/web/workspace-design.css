@@ -619,3 +619,28 @@ html[data-motion=full] #note-more-tools[open] #note-tool-list { animation: opera
 #photo-save-progress { display:block; width:100%; height:8px; margin-block-start:7px; accent-color:var(--green); }
 html[data-motion=reduced] #photo-save-progress:not([value]) { visibility:hidden; }
 @media(max-width:860px) { #photo-save-feedback { bottom:calc(78px + env(safe-area-inset-bottom)); } }
+
+/* Keep long labels readable in records and native selectors. */
+html[data-workbench-theme] .notebook-entry-row .entry-row-main { min-width:0; }
+html[data-workbench-theme] .notebook-entry-row :is(.entry-row-title,.entry-row-description) {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-overflow:clip;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+}
+html[data-workbench-theme] :is(.notebook-filters,.method-picker,.template-search-controls,.instrument-settings) :is(input,select) {
+  min-width:0;
+}
+html[data-workbench-theme] :is(
+  .notebook-filters select,
+  #analysis-view .method-picker select,
+  .template-search-controls select,
+  .instrument-settings select
+) {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}

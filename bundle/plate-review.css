@@ -1,0 +1,355 @@
+.plate-review-page {
+  max-width: none;
+  padding-bottom: 28px;
+}
+
+.plate-review-header {
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.plate-review-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.plate-review-notice {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--field);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.plate-review-notice code,
+.plate-review-identity,
+.plate-review-binding-card dd,
+.plate-review-candidate-id {
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}
+
+.plate-review-toolbar {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.2fr) minmax(190px, 1fr) auto auto minmax(240px, 1.5fr);
+  align-items: end;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.plate-review-toolbar > label,
+.plate-review-form label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.plate-review-toolbar select,
+.plate-review-form :is(input, select, textarea) {
+  min-width: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--line);
+}
+
+.plate-review-toolbar select {
+  height: 36px;
+}
+
+.plate-review-identity {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.plate-review-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  gap: 12px;
+  align-items: start;
+}
+
+.plate-review-card {
+  min-width: 0;
+  background: var(--paper);
+  border-color: var(--line);
+}
+
+.plate-review-form {
+  padding: 12px;
+}
+
+.plate-review-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(150px, .8fr);
+  gap: 10px;
+}
+
+.plate-review-form .wide {
+  grid-column: 1 / -1;
+}
+
+.plate-review-input-tools {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.plate-review-input-tools textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 70px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.plate-review-input-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.plate-review-table-wrap {
+  overflow: auto;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--field);
+}
+
+.plate-review-table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.plate-review-table th,
+.plate-review-table td {
+  padding: 7px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.plate-review-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--muted);
+  background: var(--field);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.plate-review-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.plate-review-table input,
+.plate-review-table select {
+  width: 100%;
+  min-width: 84px;
+  min-height: 30px;
+  padding: 5px 6px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.plate-review-table td:first-child input {
+  min-width: 62px;
+}
+
+.plate-review-candidate-id {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.plate-review-empty {
+  padding: 18px !important;
+  color: var(--muted);
+  text-align: center !important;
+}
+
+.plate-review-form-footer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.plate-review-change-summary {
+  color: var(--muted);
+  font-size: 12px;
+  margin-right: auto;
+}
+
+.plate-review-form-footer .operation-status {
+  max-width: min(100%, 430px);
+  overflow-wrap: anywhere;
+}
+
+.plate-review-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.plate-review-binding-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+}
+
+.plate-review-binding-card dl > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.plate-review-binding-card dl > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.plate-review-binding-card dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.plate-review-binding-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 11px;
+  text-align: right;
+}
+
+.plate-review-history {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 10px 12px 12px 30px;
+}
+
+.plate-review-history li {
+  padding-left: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.plate-review-history button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 8px;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  text-align: left;
+}
+
+.plate-review-history button:hover,
+.plate-review-history button:focus-visible {
+  border-color: var(--scientific-accent, var(--green));
+  background: var(--soft);
+}
+
+.plate-review-history button strong {
+  font-size: 12px;
+}
+
+.plate-review-history button small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.plate-review-history-output {
+  max-height: 340px;
+  overflow: auto;
+  margin: 0 12px 12px;
+  padding: 9px;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+@media (max-width: 1180px) {
+  .plate-review-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plate-review-identity {
+    grid-column: 1 / -1;
+  }
+
+  .plate-review-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plate-review-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .plate-review-form-grid,
+  .plate-review-toolbar,
+  .plate-review-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plate-review-identity {
+    grid-column: auto;
+  }
+
+  .plate-review-header {
+    display: grid;
+  }
+
+  .plate-review-header-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plate-review-page * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}

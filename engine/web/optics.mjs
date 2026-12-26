@@ -64,7 +64,8 @@ function launch(){
  <p id="ls-tip">直播画面经过压缩。建议固定机位和光源，使用高清原图复核。</p>
  <div id="ls-banner" role="status" hidden></div>
  </div><div class="ls-aside"><div class="ls-tabs">${btn('connect','连接')}${btn('observe','测色')}${btn('archive','归档')}${btn('video','录像')}</div>
- <div class="ls-panels"><div id="ls-p-connect"><h3 id="ls-peer">连接工作台</h3>${connect}
+ <div class="ls-panels"><div id="ls-conflict" hidden><p role="alert"><strong id="ls-owner"></strong></p>${btn('return','返回原实验继续采集','go wide')}</div>
+ <div id="ls-p-connect"><h3 id="ls-peer">连接工作台</h3>${connect}
  <details><summary>如何开始和结束直播</summary><p>1　电脑启动接收，手机配对。配对码仅能使用一次，有效期 2 分钟。</p><p>2　复制地址，在小米眼镜 App 的自定义 RTMP 直播设置中粘贴完整地址并开播。请勿外传或保留剪贴板内容。</p><p>3　检查是否收到画面。若一直等待，请确认设备在同一网段、路由器允许设备互访、专用网络允许接收端口 1935 和配对端口 45847。</p><p>4　结束录像后在官方 App 停播，再在电脑停止接收。断开手机配对不会使已复制的推流地址失效。</p></details></div>
  <div id="ls-p-observe" hidden><div class="ls-reading"><div><small>同帧色差 · ΔE00</small><strong id="ls-de">—</strong></div><div><small>正方形边长</small><select id="ls-size" aria-label="采样边长">${[9,17,25,41,65].map(x=>`<option ${x===25?'selected':''} value="${x}">${x} px</option>`).join('')}</select></div></div>
  ${row('a','样本')}${row('b','参照')}<p id="ls-point">选择样本或参照，再轻点画面。读数取区域中位数。</p>
@@ -90,14 +91,22 @@ function launch(){
  const visible=(key,f)=>el(key).hidden=!f;
  const enable=(key,f)=>{if(el(key))el(key).disabled=!f;};
  let zoom=1,pane='connect',selected='a',spots={a:[.35,.5],b:[.65,.5]},current=null,readings=null,held=false,loop=null,stamp=0,until=0,decoded=0,sampleAt=0,trend=false,rows=[],status={},source='',flashTimer,inviting=false;
- let receiving=false,measureAt=0,seq=0,savePending=false,activeEntry='',going=false,archiveId='',lookup=0,hadFrame=false,unfiled=false;
+ let receiving=false,measureAt=0,seq=0,savePending=false,going=false,archiveId='',lookup=0,hadFrame=false,unfiled=false;
+ let target=null,choices=new Map(),openedFor='',conflict=false,ready=false,selection=0,searchTimer;
+ const writable=e=>!!e?.id&&!e.deleted&&e.data?.status==='draft';
+ const notebookId=()=>{const e=book().getEntry();return writable(e)?e.id:'';};
+ const entryLabel=e=>[e.data.project||'未设课题','编号 '+e.id,e.data.title,e.data.date].join(' · ');
+ const inContext=()=>win.open&&ready&&openedFor===notebookId();
+ const selectedTarget=()=>inContext()&&!conflict&&writable(target)&&el('entry').value===target.id;
+ const canSend=()=>selectedTarget()||(inContext()&&!conflict&&!target&&!el('entry').value&&!book().getEntry());
  const frame=el('frame'),ctx=frame.getContext('2d',{willReadFrequently:true}),plot=el('plot');
  function alertUser(message,bad=false,ms=5800){clearTimeout(flashTimer);el('banner').textContent=message;el('banner').classList.toggle('bad',bad);visible('banner',true);flashTimer=setTimeout(()=>visible('banner',false),ms);}
  let savedRows=0, noteSaved='', videoVersion=0, clipRequest=0, showing=false;
- const hasDraft=()=>savePending||showing||unfiled||rows.length>savedRows||el('note').value!==noteSaved;
+ const dirty=()=>unfiled||rows.length>savedRows||el('note').value!==noteSaved;
+ const hasDraft=()=>savePending||showing||dirty();
  if(!mobile)window.addEventListener('beforeunload',event=>{if(hasDraft()){event.preventDefault();event.returnValue='';}});
  const fail=e=>alertUser(e.message||'本次操作没有完成，请重试。',true,9000);
- function on(name,fn){const b=el(name);if(!b)return;b.onclick=async()=>{const replace=['load','take','pin','getPin','freeze','send','view','save'].includes(name);
+ function on(name,fn){const b=el(name);if(!b)return;b.onclick=async()=>{const replace=['load','take','pin','getPin','freeze','send','view','return','save'].includes(name);
    if(b.dataset.busy||!win.open||replace&&(showing||savePending))return;
    b.dataset.busy='1';if(replace)showing=true;
    try{await fn();}catch(e){fail(e);}finally{delete b.dataset.busy;if(replace)showing=false;}};}
@@ -106,7 +115,8 @@ function launch(){
  }
  function tab(next){if(next!==pane)visible('banner',false);if(next!=='video')el('movie').pause();pane=next;for(const key of allowed){visible('p-'+key,key===next);el(key).setAttribute('aria-pressed',key===next);}
    win.querySelector('.ls-panels').scrollTop=0;
-   if(next==='video'&&!mobile)clips().catch(fail);
+   if(next==='archive'||next==='video')fitTargetPickers();
+   if(next==='video'&&!mobile&&ready)clips().catch(fail);
    if(matchMedia('(max-width:760px)').matches&&win.scrollTop>win.querySelector('.viewer').offsetHeight)win.scrollTop=0;
  }
  allowed.forEach(k=>on(k,()=>tab(k)));
@@ -159,18 +169,18 @@ function launch(){
      if(rows.length>=7200){trend=false;alertUser('已采集 7200 点。请先导出再新建曲线。');}drawPlot();
    }
  }
- function point(x,y){if(!current)return;if(rows.length)return alertUser('请先导出并清空现有曲线，再调整位置。',true);spots[selected]=[clamp(x,0,1),clamp(y,0,1)];position();measure();if(held)unfiled=true;}
+ function point(x,y){if(!current)return;if(rows.length)return alertUser('请先导出并清空现有曲线，再调整位置。',true);spots[selected]=[clamp(x,0,1),clamp(y,0,1)];position();measure();if(held){unfiled=true;targetHint();}}
  on('zoom',()=>{zoom=zoom===1?2:zoom===2?4:1;el('zoom').textContent=zoom===4?'还原':`放大 ${zoom*2}×`;position();});
  for(const [name,dx,dy] of [['left',-1,0],['right',1,0],['up',0,-1],['down',0,1]])on(name,()=>point(spots[selected][0]+dx/frame.width,spots[selected][1]+dy/frame.height));
  frame.onclick=e=>{const b=frame.getBoundingClientRect();point((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);};
  frame.onkeydown=e=>{const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(step){e.preventDefault();point(spots[selected][0]+step[0]/frame.width,spots[selected][1]+step[1]/frame.height);}};
- el('size').onchange=()=>{if(held)unfiled=true;position();measure();};
+ el('size').onchange=()=>{if(held){unfiled=true;targetHint();}position();measure();};
  function clearImage(){zoom=1;el('zoom').textContent='放大 2×';current=null;readings=null;frame.width=frame.height=1;visible('image',false);visible('empty',true);el('de').textContent='—';visible('warn',false);el('source').textContent='等待图像';el('meta').textContent='';
    for(const k of ['a','b']){el(k).querySelector('.swatch').style.cssText='';el(k).querySelector('.rgb').textContent='RGB　—';el(k).querySelector('.lab').textContent='Lab　—';}}
- async function show(item){
+ async function show(item,intent=selection){
    const revision=++decoded,bitmap=await createImageBitmap(item.file);
    try{
-     if(item.kind!=='live'&&(!win.open||decoded!==revision))throw Error('已取消载入图像。');
+     if(item.kind!=='live'&&(!win.open||decoded!==revision||intent!==selection))throw Error('窗口或选择已变化，已取消载入图像。');
      if(decoded!==revision||!win.open||item.kind==='live'&&(held||document.hidden||performance.now()-stamp>=3000))return;
      if(Math.min(bitmap.width,bitmap.height)<9||bitmap.width*bitmap.height>24000000)throw Error('请使用边长至少 9 px 且不超过 2400 万像素的照片。');
      if(item.kind==='file'){
@@ -190,6 +200,11 @@ function launch(){
  function suspend(){pause();if(!held&&current){clearImage();}source='';}
  function render(){
    const s=status,live=!!s.live,connected=mobile?s.paired:s.running,record=s.recording;
+   visible('conflict',conflict);
+   if(conflict){
+     const message='未归档内容属于「'+entryLabel(target)+'」。当前笔记不同或原实验不可写，已暂停保存，请返回原实验。';
+     if(el('owner').textContent!==message)el('owner').textContent=message;
+   }
    visible('zoom',!!current);visible('nudge',!!current&&!rows.length);
    visible('shared',!!s.paired&&(live||!!s.shared));enable('pin',live&&!held&&!savePending);
    enable('getPin',s.shared&&s.shared!==current?.id&&!savePending);
@@ -209,12 +224,16 @@ function launch(){
      if(until&&Date.now()>=until&&!s.paired&&connected)alertUser('配对码已过期。请重新显示配对码。');
      if(!connected||s.paired||Date.now()>=until)hideInvite();else el('expiry').textContent='仅限本次 · '+Math.ceil((until-Date.now())/1000)+' 秒后失效';
      el('invite').textContent=s.paired?s.here?'手机已配对':'手机已配对 · 暂离':until?'刷新配对码':'显示配对码';enable('invite',!s.paired&&!inviting);visible('revoke',!!s.paired||!!until);
-     enable('record',live&&!record);enable('finish',!!record);enable('split',!record);enable('audio',s.audio&&!record);if(!s.audio)el('audio').checked=false;
+     enable('record',live&&!record&&inContext()&&!conflict&&el('collection').value);enable('finish',!!record);enable('split',!record);enable('audio',s.audio&&!record);if(!s.audio)el('audio').checked=false;
      const voice=s.speech&&s.speech!=='idle';enable('speech',s.audio&&!voice);enable('long',s.audio&&!voice);enable('cancelVoice',voice);el('progress').textContent=({connecting:'正在连接音轨',listening:'读取语音中…',recognizing:'正在本机转写…'})[s.speech]||'';
    }
    visible('rec',!!record);if(record)el('rec').textContent='● '+(record.phase==='starting'?'准备录像':record.phase==='finalizing'?'正在保存':'录像 '+mmss(record.seconds))+(record.audio?' · 有声':' · 静音');
    enable('freeze',!savePending&&(held||live&&current));el('freeze').textContent=held?(connected?'返回实时':'关闭图像'):'冻结当前帧';
-   enable('save',held&&readings&&!savePending&&activeEntry);enable('send',held&&current&&!savePending);enable('view',!!activeEntry);enable('trend',!held&&live&&current&&rows.length<7200);enable('csv',rows.length);enable('reset',rows.length);enable('size',!rows.length);enable('period',!trend);
+   enable('save',held&&readings&&!savePending&&selectedTarget());enable('send',held&&current&&!savePending&&canSend());
+   enable('view',inContext()&&target);enable('return',inContext()&&target);
+   for(const key of ['entry','collection','new'])enable(key,inContext()&&!conflict);
+   enable('trend',!held&&live&&current&&rows.length<7200);enable('csv',rows.length);enable('reset',rows.length);enable('size',!rows.length);enable('period',!trend);
+   targetHint();
    nav.classList.toggle('ls-running',!!connected);nav.title=record?'录像中 · '+mmss(record.seconds):connected?'眼镜采集中':'眼镜采集';
  }
  function hideInvite(){if(mobile)return;visible('invitation',false);el('qr').width=1;until=0;}
@@ -224,7 +243,7 @@ function launch(){
      const s=await call('screen',{last:held?'metadata':current?.id||''});if(generation!==seq||!win.open)return;
      if(s.live&&(performance.now()-start+s.age>=3000))s.live=false;
      if(s.error&&s.error!==status.error)alertUser(s.error,true);
-     if(!mobile&&status.recording?.id!==s.recording?.id){if(s.phoneJob)el('collection').value='inbox';clips().catch(fail);}
+     if(!mobile&&ready&&status.recording?.id!==s.recording?.id)clips().catch(fail);
      if(!s.live){pause();if(!held&&current)suspend();if(!s.running&&!s.lost)hadFrame=false;}
      if(s.live&&!held&&s.jpeg){
        if(rows.length&&rows[0].source!==s.source&&trend){pause();alertUser('直播来源已更换，曲线已暂停。请先导出再清空。',true);}
@@ -278,10 +297,11 @@ function launch(){
  });
  on('remoteEnd',async()=>{if(!(await call('finish')).ok)throw Error('请在电脑核对录像状态。');alertUser('已通知电脑结束录像。请在电脑核对文件。');refresh();});
  for(const key of ['pin','getPin'])on(key,async()=>{
+   const intent=selection;
    if(unfiled&&held&&!await ask('切换到共享画面？','本机冻结帧还未归档，切换后将被替换。','切换'))return;
    const pin=await call(key);if(!pin.jpeg)throw Error('配对或共享已结束。');
    if(rows.length&&rows[0].source!==pin.source)throw Error('来源变化，请先导出并清空现有曲线。');
-   if(!win.open)return;
+   if(!win.open||intent!==selection)return;
    const previous=held;pause();held=true;
    try{await show({file:new File([unbase64(pin.jpeg)],`眼镜直播帧-${pin.stamp}.jpg`,{type:'image/jpeg'}),id:pin.id,time:pin.stamp,kind:'hold',source:pin.source,shared:true});unfiled=true;}catch(e){held=previous;throw e;}
    tab('observe');render();refresh();alertUser(key==='pin'?'已定格。另一端可以选择「取同一帧」。':'已载入同一帧。使用相同的取样位置可复核结果。');
@@ -292,22 +312,48 @@ function launch(){
    if(!current||!status.live||performance.now()-stamp>=3000)throw Error('没有新画面，请检查连接。');
    pause();decoded++;held=true;unfiled=true;current.kind='hold';measure();describe();tab('observe');render();
  });
- on('load',async()=>{if(rows.length)throw Error('切换图像前，请导出并清空采样曲线。');if(unfiled&&!await ask('更换图像？','当前帧还未归档。','选择照片'))return;el('input').click();});
+ let photoIntent=null;
+ on('load',async()=>{
+   const intent=selection;
+   if(rows.length)throw Error('切换图像前，请导出并清空采样曲线。');
+   if(unfiled&&!await ask('更换图像？','当前帧还未归档。','选择照片'))return;
+   if(intent!==selection||!win.open)return;
+   photoIntent=intent;el('input').click();
+ });
+ el('input').oncancel=()=>{photoIntent=null;};
  el('input').onchange=async()=>{
-   const file=el('input').files[0];el('input').value='';if(!file)return;
+   const file=el('input').files[0],intent=photoIntent??selection;photoIntent=null;el('input').value='';if(!file||intent!==selection)return;
    if(showing||savePending||!win.open||rows.length)return;showing=true;const prev=held;try{if(!/\.(jpg|jpeg|png|webp)$/i.test(file.name)||file.size>20*1024*1024)throw Error('请选择 20 MB 以内的 JPEG、PNG 或 WebP。');
      held=true;pause();await show({file,id:crypto.randomUUID(),time:Date.now(),kind:'file'});unfiled=true;tab('observe');
    }catch(e){held=prev;fail(e);}finally{showing=false;render();}
  };
  on('send',async()=>{
-   if(!held||!current||state.busy||window.ColorLensLesson?.active)throw Error('请先完成当前分析或退出练习，再打开冻结帧。');
-   if(state.asset&&!state.asset.simulated&&!state.savedId)throw Error('显色页还有未保存的图像。请先保存或移除，冻结帧会保留在此处。');
-   if(!await ask('打开图像显色分析？','将载入当前图像。显色页可重新框选区域、复核原图并保存快照。原页已保存的快照会保留。','打开分析'))return;
-   const item=current;win.close();
-   try{if(!await book().receiveFrame(item.file))throw Error('未切换到显色分析。可返回眼镜采集继续操作。');
+   if(!canSend()||!held||!current)return;
+   const id=target?.id||'',item=current,caption=el('note').value,intent=++selection;
+   const unchanged=()=>intent===selection&&held&&current===item&&el('note').value===caption&&el('entry').value===id&&canSend();
+   function check(){
+     if(!unchanged())throw Error('采集内容或实验已变化，请重新核对后再转分析。');
+     if(state.busy||window.ColorLensLesson?.active)throw Error('请先完成当前分析或退出练习，再打开冻结帧。');
+     if(state.asset&&!state.asset.simulated&&!state.savedId)throw Error('显色页还有未保存的图像。请先保存或移除，冻结帧会保留在此处。');
+   }
+   check();
+   const owner=id?'分析将关联到实验「'+entryLabel(target)+'」。':'独立分析，保存时将新建实验。';
+   if(!await ask('打开图像显色分析？',owner+'将载入当前图像和备注，原页已保存的快照会保留。','打开分析'))return;
+   check();
+   // receiveFrame 按当前笔记关联。openEntry 可能因更新的导航而提前返回。
+   if(id&&notebookId()!==id){
+     await book().openEntry(id);
+     if(!win.open||notebookId()!==id)throw Error('未能切换到选定的可写实验，图像未转入分析。');
+     openedFor=id;check();
+   }
+   win.inert=true;
+   try{
+     if(!await book().receiveFrame(item.file))throw Error('未转入显色分析，采集原稿已保留。');
+     if(!unchanged()||notebookId()!==id||(book().analysisLink().entry_id||'')!==id)throw Error('分析归属已变化，未填入采集备注，请核对实验。');
      document.getElementById('experiment-device').value=item.kind==='file'?'本机导入':item.kind==='movie'?'本机录像取帧 · '+item.seconds.toFixed(2)+' s':'眼镜直播 · 压缩帧';
-     document.getElementById('experiment-notes').value=el('note').value+'\n'+new Date(item.time).toISOString()+(item.kind==='file'?' 导入时间':item.kind==='movie'?' 录像取帧时间 · '+item.seconds.toFixed(3)+' s':' 接收时间 · 仅供同帧比较');
-   }catch(e){window.toast(e.message,true);}
+     document.getElementById('experiment-notes').value=caption+'\n'+new Date(item.time).toISOString()+(item.kind==='file'?' 导入时间':item.kind==='movie'?' 录像取帧时间 · '+item.seconds.toFixed(3)+' s':' 接收时间 · 仅供同帧比较');
+     win.close();
+   }finally{win.inert=false;}
  });
  const movie=el('movie');let movieURL='',fileMeta;
  function dropMovie(){movie.pause();movie.removeAttribute('src');movie.load();if(movieURL)URL.revokeObjectURL(movieURL);movieURL='';fileMeta=null;visible('localFilm',false);}
@@ -347,12 +393,13 @@ function launch(){
  for(const event of ['timeupdate','seeked','seeking','loadeddata','canplay'])movie.addEventListener(event,videoReady);
  for(const [id,n] of [['earlier',-.2],['later',.2]])on(id,()=>{if(mobile)return seekVideo(+el('slider').value+n*1000);movie.pause();if(Number.isFinite(movie.duration))movie.currentTime=clamp(movie.currentTime+n,0,Math.max(0,movie.duration-.01));});
  on('take',async()=>{
+   const intent=selection;
    movie.pause();
    if(rows.length)throw Error('请先导出并清空直播曲线，再选取录像画面。');
    if(held&&current&&unfiled&&!await ask('使用录像画面？','当前冻结帧未保存，继续将替换它。','替换'))return;
    if(mobile){
      const origin=fileMeta,target=+el('slider').value,grab=await call('movieFrame',{millis:target,preview:false});
-     if(!win.open||!origin||fileMeta!==origin||+el('slider').value!==target||rows.length)return;
+     if(!win.open||intent!==selection||!origin||fileMeta!==origin||+el('slider').value!==target||rows.length)return;
      const previous=held;held=true;
      try{await show({file:new File([unbase64(grab.base64)],'录像取帧.png',{type:'image/png'}),time:Date.now(),kind:'movie',seconds:grab.millis/1000,video:origin});}
      catch(e){held=previous;throw e;}
@@ -363,6 +410,7 @@ function launch(){
    if(w*h>16000000)throw Error('此视频分辨率过大，请选用 1600 万像素以内的录像。');
    const tmp=make('canvas');tmp.width=w;tmp.height=h;tmp.getContext('2d').drawImage(movie,0,0,w,h);
    const file=await new Promise(resolve=>tmp.toBlob(resolve,'image/png'));tmp.width=1;
+   if(!win.open||intent!==selection)return;
    if(!file||file.size>20*1024*1024)throw Error('无法生成 20 MB 以内的无损图像。');
    const previous=held;held=true;
    try{await show({file:new File([file],'录像取帧.png',{type:'image/png'}),time:Date.now(),kind:'movie',seconds,video:fileMeta});}
@@ -381,29 +429,95 @@ function launch(){
    return '\ufeff'+[header,...rows.map(r=>[new Date(r.time).toISOString(),r.regions[0].x,r.regions[0].y,r.regions[1].x,r.regions[1].y,r.regions[0].w,...r.a.rgb,...r.a.lab,...r.b.rgb,...r.b.lab,r.de,r.a.status,r.b.status].join(','))].join('\r\n');
  }
  on('csv',()=>saveBlob(new Blob([csv()],{type:'text/csv;charset=utf-8'}),'眼镜色差趋势-'+Date.now()+'.csv'));
- async function entries(pick=activeEntry){
-   const token=++lookup;const result=await request('/api/notebook?status=draft&trash=0&offset=0&q='+encodeURIComponent(el('search').value.trim()));
-   if(token!==lookup)return;
-   const list=el('entry');list.replaceChildren(new Option('选择实验草稿',''),...result.entries.map(e=>new Option(e.data.title+' · '+e.data.date,e.id)));
-   list.value=pick;if(!list.value)list.value='';activeEntry=list.value;
-   if(!mobile){const c=el('collection');const old=c.value;c.replaceChildren(new Option('录像收件箱','inbox'),...result.entries.map(e=>new Option(e.data.title,e.id)));
-     c.value=activeEntry||old;if(!c.value)c.value='inbox';await collections();}
-   render();
+ const initialHint=el('savehint').textContent;
+ let receipt='';
+ function targetHint(){
+   const hint=openedFor!==notebookId()?'笔记已切换，请返回后重新进入采集。':!ready?'正在核对实验归属…':
+     dirty()?'未归档 · '+(target?entryLabel(target):'请选择或新建实验'):
+     archiveId&&archiveId===target?.id?receipt:initialHint;
+   if(el('savehint').textContent!==hint)el('savehint').textContent=hint;
  }
- async function collections(){const picker=el('collection');const {items}=await call('collections');
-   for(const group of items)if(!Array.from(picker.options).some(x=>x.value===group.entry))picker.add(new Option(group.name||'历史实验 · '+group.entry.slice(0,8),group.entry));}
- let searchTimer;el('search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>entries().catch(fail),300);};
- el('entry').onchange=()=>{activeEntry=el('entry').value;if(!mobile)el('collection').value=activeEntry||'inbox';render();};
+ function fitTargetPickers(){
+   // 桌面端的可见控件是选择框旁的按钮。长标签在箭头左侧换行，保留完整编号。
+   for(const key of ['entry','collection']){
+     const button=el(key)?.nextElementSibling?.querySelector('.spectral-select-trigger');
+     if(!button)continue;
+     button.style.width='100%';
+     const text=button.querySelector('span');
+     if(text)Object.assign(text.style,{whiteSpace:'normal',overflowWrap:'anywhere'});
+   }
+ }
+ function showTargets(videoId=el('collection')?.value){
+   // 搜索只筛选可选项，保留用户在请求发出后选中的实验和录像库。
+   const list=el('entry'),video=el('collection'),prior=video?.selectedOptions[0];
+   const options=()=>Array.from(choices.values(),e=>new Option(entryLabel(e),e.id));
+   list.replaceChildren(new Option('选择实验草稿',''),...options());
+   list.value=target?.id||'';
+   if(video){
+     video.replaceChildren(new Option('录像收件箱','inbox'),...options());
+     if(videoId&&videoId!=='inbox'&&!choices.has(videoId)&&prior?.value===videoId)video.add(prior);
+     video.value=videoId||list.value||'inbox';
+   }
+   fitTargetPickers();ready=true;render();
+   if(pane==='video'&&!mobile)clips().catch(fail);
+ }
+ async function entries(intent=selection){
+   const token=++lookup,valid=()=>win.open&&token===lookup&&openedFor===notebookId();
+   try{
+     const result=await request('/api/notebook?status=draft&trash=0&offset=0&q='+encodeURIComponent(el('search').value.trim()));
+     if(!valid())return;
+     const next=new Map(result.entries.filter(writable).map(e=>[e.id,e]));
+     // 首页最多 40 条。重进时单独核实未列出的归属，不能回退到第一条。
+     if(target&&!next.has(target.id)&&!ready){
+       const id=target.id;
+       const detail=await request('/api/notebook/entry/'+id).catch(e=>{if(e.status!==404)throw e;});
+       if(!valid())return;
+       if(detail?.id===id&&writable(detail))next.set(id,detail);
+       else if(dirty())conflict=true;
+       else target=null;
+     }
+     if(target){
+       target=next.get(target.id)||target;
+       next.set(target.id,target);
+     }
+     choices=next;showTargets();
+     if(mobile)return;
+     const {items}=await call('collections');
+     if(!valid())return;
+     const picker=el('collection');
+     for(const group of items)if(!Array.from(picker.options).some(x=>x.value===group.entry))
+       picker.add(new Option((group.name||'历史实验')+' · 编号 '+group.entry,group.entry));
+   }catch(e){if(valid()&&intent===selection)fail(e);}
+ }
+ el('search').oninput=()=>{clearTimeout(searchTimer);lookup++;searchTimer=setTimeout(entries,300,selection);};
+ el('entry').onchange=()=>{
+   if(!inContext()||conflict){el('entry').value=target?.id||'';return;}
+   const next=choices.get(el('entry').value);
+   if(target&&dirty()&&!next){el('entry').value=target.id;return;}
+   selection++;target=next||null;visible('banner',false);
+   if(!mobile)el('collection').value=target?.id||'inbox';
+   render();
+ };
  on('new',async()=>{
-   const title=el('name').value.trim();if(!title)throw Error('请输入新实验名称。');await book().flush();
-   const entry=await request('/api/notebook/create',{data:{title,date:date(),kind:'course'}});
-   el('name').value='';el('search').value='';await entries(entry.id);alertUser('实验已建好，已选中「'+title+'」。');
+   if(!inContext()||conflict)return;
+   const title=el('name').value.trim();if(!title)throw Error('请输入新实验名称。');
+   clearTimeout(searchTimer);
+   const token=++lookup,intent=++selection,valid=()=>inContext()&&token===lookup&&intent===selection&&el('name').value.trim()===title;
+   await book().flush();if(!valid())return;
+   const entry=await request('/api/notebook/create',{data:{title,date:date(),kind:'course'}}).catch(e=>{if(valid())throw e;});
+   if(!valid())return;
+   if(!writable(entry))throw Error('新实验暂不可写，请重新核对。');
+   el('name').value='';el('search').value='';selection++;target=entry;choices.set(entry.id,entry);
+   showTargets(entry.id);
+   alertUser('实验已建好，已选中「'+entryLabel(entry)+'」。');entries();
  });
- el('note').oninput=()=>{unfiled=true;};
+ el('note').oninput=targetHint;
  on('save',async()=>{
-   if(!held||!readings||!activeEntry||!current)return;
-   const entryId=activeEntry,shot=current,data=readings,caption=el('note').value;
-   const files=[],name=(shot.kind==='file'?'导入照片':shot.kind==='movie'?'录像取帧':'眼镜冻结帧')+'-'+shot.time;
+   if(!held||!readings||!selectedTarget()||!current)return;
+   const entryId=target.id,shot=current,data=readings,caption=el('note').value,intent=selection;
+   const sameTarget=()=>selection===intent&&selectedTarget()&&target.id===entryId;
+   const verify=e=>{if(e?.id!==entryId||!writable(e))throw Error('归档目标不一致或已不可写，请重新核对。');return e;};
+    const files=[],addedFiles=[],name=(shot.kind==='file'?'导入照片':shot.kind==='movie'?'录像取帧':'眼镜冻结帧')+'-'+shot.time;
    const series=rows.filter(r=>r.source===shot.source&&r.width===frame.width&&r.height===frame.height);
    if(rows.length&&!series.length)throw Error('已有曲线与本帧的来源或分辨率不同。请先导出并清空曲线。');
    const info={version:1,shared:!!shot.shared,source:shot.kind==='file'?'导入照片':shot.kind==='movie'?'本机录像提取帧':'眼镜 RTMP 压缩预览帧',video:shot.video,videoTimeSeconds:shot.seconds,videoTimeBasis:shot.kind==='movie'?'用户定位时间，实际解码帧可能相邻':undefined,timeKind:shot.kind==='file'?'导入':shot.kind==='movie'?'取帧':'接收',time:new Date(shot.time).toISOString(),width:frame.width,height:frame.height,note:caption,
@@ -412,30 +526,54 @@ function launch(){
    const seriesCSV=series.length===rows.length&&series.length?csv():'';
    savePending=true;render();
    try{
-     await book().flush();let entry=await request('/api/notebook/entry/'+entryId);
+     await book().flush();if(!sameTarget())return;
+     let entry=verify(await request('/api/notebook/entry/'+entryId));
      const bytes=new Uint8Array(await shot.file.arrayBuffer());info.sha256=await sha(bytes);info.filename=name+'.'+shot.file.name.split('.').at(-1).toLowerCase();
      const add=async(filename,content)=>{
        const hash=await sha(content);
-       if(!entry.attachments.some(x=>x.filename===filename&&x.sha256===hash))entry=(await uploadFile(entry,filename,content)).entry;
+       if(!files.length&&!sameTarget())throw Error('实验已切换，请核对后重新保存。');
+        if(!entry.attachments.some(x=>x.filename===filename&&x.sha256===hash)){
+          entry=verify((await uploadFile(entry,filename,content)).entry);
+          addedFiles.push({filename,hash});
+        }
        files.push({filename,hash});
      };
      await add(info.filename,bytes);
      await add(name+'-读数.json',new TextEncoder().encode(JSON.stringify(info,null,2)));
      if(seriesCSV)await add(name+'-趋势.csv',new TextEncoder().encode(seriesCSV));
-     const check=await request('/api/notebook/entry/'+entryId);
-     if(files.some(f=>!check.attachments.some(x=>x.filename===f.filename&&x.sha256===f.hash)))throw Error('附件回读不一致。');
-     if(book().getEntry()?.id===entryId)await book().openEntry(entryId);
-     if(current===shot&&readings===data&&el('note').value===caption)unfiled=false;
+     const check=verify(await request('/api/notebook/entry/'+entryId));
+     if(files.some(f=>!check.attachments.some(x=>x.entry_id===entryId&&x.filename===f.filename&&x.sha256===f.hash)))throw Error('附件回读不一致。');
+     if(!sameTarget())return;
+     if(openedFor===entryId)await book().openEntry(entryId);
+     if(!sameTarget())return;
+     const unchanged=current===shot&&readings===data&&el('note').value===caption;
+     unfiled=!unchanged;
      if(seriesCSV&&series[0]===rows[0])savedRows=series.length;
-     noteSaved=caption;archiveId=entryId;el('savehint').textContent='已保存至「'+entry.data.title+'」 · '+files.length+' 个附件，'+now(Date.now());alertUser('已核对图像与读数。可在实验笔记中查看。');
-   }catch(e){if(files.length)throw Error('已写入 '+files.length+' 项，请检查实验后再重试。'+e.message);throw e;}
+     noteSaved=caption;archiveId=entryId;
+     receipt='已保存至「'+entryLabel(check)+'」 · '+files.length+' 个附件，'+now(Date.now());
+     if(!dirty())alertUser('已核对图像与读数。可在实验笔记中查看。');
+    }catch(e){if(!sameTarget())return;throw Error('已写入 '+addedFiles.length+' 项，请检查实验后再重试。'+e.message);}
    finally{savePending=false;render();}
  });
- on('view',async()=>{if(activeEntry){await book().openEntry(activeEntry);win.close();}});
- if(!mobile)el('collection').onchange=()=>clips().catch(fail);
+ async function viewTarget(resume){
+   if(!inContext()||!target||el('entry').value!==target.id)return;
+   const id=target.id,intent=++selection;
+   await book().openEntry(id);
+   if(!win.open||selection!==intent||book().getEntry()?.id!==id)return;
+   if(!resume||notebookId()!==id){win.close();return;}
+   openedFor=id;conflict=false;render();tab('archive');
+ }
+ on('view',()=>viewTarget(false));
+ on('return',()=>viewTarget(true));
+ if(!mobile)el('collection').onchange=()=>{selection++;clips().catch(fail);};
  async function clips(){
-   if(mobile)return;
-   const check=++clipRequest,entry=el('collection').value||'inbox',result=await call('list',{entry});if(check!==clipRequest||entry!==(el('collection').value||'inbox'))return;const list=el('clips');list.replaceChildren();
+   if(mobile||!ready||!win.open)return;
+   const check=++clipRequest,entry=el('collection').value,intent=selection;if(!entry)return;
+   const valid=()=>check===clipRequest&&entry===el('collection').value&&win.open;
+   const list=el('clips');list.replaceChildren();
+   let result;
+   try{result=await call('list',{entry});}catch(e){if(valid()&&intent===selection)throw e;return;}
+   if(!valid())return;
    if(!result.clips.length)list.append(make('p','此处暂无录像。'));
    for(const c of result.clips){
      const box=make('div',null,'ls-clip');box.append(make('b',new Date(c.requestedAt).toLocaleString('zh-CN')+' · '+mmss(Math.round(c.duration))+' · '+(c.withAudio?'有声':'静音')),make('p',c.message+'　'+(c.bytes/1048576).toFixed(1)+' MB'));
@@ -452,28 +590,54 @@ function launch(){
    }
  }
  on('record',async()=>{
-   const dest=el('collection').selectedOptions[0],audio=el('audio').checked;
+   const dest=el('collection').selectedOptions[0],audio=el('audio').checked,intent=selection;
+   const valid=()=>inContext()&&!conflict&&intent===selection&&dest?.value&&dest.value===el('collection').value;
+   if(!valid())return;
    if(!await ask('开始本机录像？',(audio?'同时录入声音。':'本次为静音录像。')+'请确认涉及人员已经同意。片段将保存至「'+dest.textContent+'」。','开始录像'))return;
+   if(!valid())return;
+   if(dest.value!=='inbox'){
+     const entry=await request('/api/notebook/entry/'+dest.value);
+     if(!valid())return;
+     if(entry.id!==dest.value||!writable(entry))throw Error('录像目标不可写，请重新选择实验或录像收件箱。');
+   }
    await call('record',{entry:dest.value,title:dest.textContent,consent:true,audio,split:el('split').checked});el('audio').checked=false;await clips();refresh();
  });
  on('finish',async()=>{await call('finish');await clips();refresh();alertUser('录像已结束，请核对片段。');});
  for(const [id,seconds] of [['speech',6],['long',30]])on(id,async()=>{
    if(!await ask('读取直播声音？','请先确认录音许可。读取 '+seconds+' 秒音轨后在电脑离线转写，结果需人工校对。','开始听写'))return;
-   const result=await call('speech',{consent:true,seconds});el('note').value+=(el('note').value?'\n':'')+result.text;unfiled=true;tab('archive');alertUser('请在观察记录中校对听写内容。');
+   const intent=selection,result=await call('speech',{consent:true,seconds});
+   if(!win.open||intent!==selection)return;
+   el('note').value+=(el('note').value?'\n':'')+result.text;targetHint();tab('archive');alertUser('请在观察记录中校对听写内容。');
  });
  on('cancelVoice',()=>call('cancelSpeech'));
  const indicator=make('button');indicator.id='ls-reopen';indicator.hidden=true;document.body.append(indicator);
  async function open(){
    if(win.open)return;
    if(state.busy||window.ColorLensLesson?.active)return window.toast('请等待当前操作完成或退出教学模式。',true);
-   try{await book().flush();indicator.hidden=true;win.showModal();win.scrollTop=0;tab(current?'observe':'connect');drawPlot();position();render();refresh();
-     if(!mobile)await networks();await entries(activeEntry||book().getEntry()?.id||'');
+   const intent=++selection;
+   try{
+     await book().flush();if(intent!==selection||win.open)return;
+     openedFor=notebookId();
+     // 只有未归档的采集内容随原实验保留。干净的回看画面不能成为另一实验的输入。
+     if(!dirty()){
+       if(archiveId&&archiveId!==openedFor){
+         held=false;clearImage();resetTrend();el('note').value=noteSaved='';archiveId=receipt='';
+       }
+       target=openedFor?book().getEntry():null;
+     }
+     conflict=!!target&&target.id!==openedFor;
+     ready=false;clearTimeout(searchTimer);el('search').value='';visible('banner',false);
+     for(const key of ['entry','collection'])el(key)?.replaceChildren(new Option('正在核对实验…',''));
+     if(!mobile)el('clips').replaceChildren();
+     indicator.hidden=true;win.showModal();win.scrollTop=0;tab(conflict?'archive':current?'observe':'connect');drawPlot();position();render();refresh();
+     entries();if(!mobile)await networks();
    }catch(e){if(win.open)fail(e);else window.toast(e.message,true);}
  }
  nav.onclick=open;indicator.onclick=open;
  on('exit',()=>{if(savePending||showing)return alertUser('请等待当前操作完成。');win.close();});
  win.oncancel=e=>{if(savePending||showing)e.preventDefault();};
- win.onclose=()=>{movie.pause();if(until&&!mobile)call('dismiss').catch(()=>{});el('code')&&(el('code').value='');seq++;decoded++;clearTimeout(loop);pause();hideInvite();if(!held)clearImage();
+ win.onclose=()=>{if(win.open)return;selection++;lookup++;clipRequest++;clearTimeout(searchTimer);ready=false;
+   movie.pause();if(until&&!mobile)call('dismiss').catch(()=>{});el('code')&&(el('code').value='');seq++;decoded++;clearTimeout(loop);pause();hideInvite();if(!held)clearImage();
    indicator.hidden=!(status.running||status.paired||held||hasDraft());indicator.textContent=status.recording?'● 录像中 · 返回眼镜':status.running||status.paired?'眼镜采集 · 返回':held?'查看冻结图像':'查看采集记录';};
  setInterval(async()=>{if(win.open||indicator.hidden||mobile||document.hidden)return;try{const s=await call('screen',{last:current?.id||'',meta:true});if(!win.open){indicator.hidden=!s.running&&!held&&!hasDraft();indicator.textContent=s.recording?'● 录像中 '+mmss(s.recording.seconds):s.running?'眼镜接收中':held?'查看冻结图像':'查看采集记录';nav.classList.toggle('ls-running',s.running);}}catch{}},2500);
 }

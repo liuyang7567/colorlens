@@ -1,4 +1,4 @@
-// ../../desktop24/engine/node_modules/lcms-wasm/dist/lcms.js
+// engine/node_modules/lcms-wasm/dist/lcms.js
 var FLOAT_SH = (a) => a << 22;
 var COLORSPACE_SH = (s) => s << 16;
 var SWAPFIRST_SH = (s) => s << 14;

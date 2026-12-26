@@ -66,7 +66,12 @@ export async function samplesRoute(env,user,path,payload){
     return json({samples:samples.map(summary)});
   }
   if(path==='/api/samples/link'){
-    const {sample,access}=await sampleRow(env,user,input.id),entry=await detail(env,user,input.entry_id);check(typeof input.active==='boolean','请选择建立或解除自己的关联。');check(!input.active||!entry.deleted,'回收站记录不能建立新关联。',409);
+    const {sample,access}=await sampleRow(env,user,input.id),entry=await detail(env,user,input.entry_id);
+    // Older local callers omitted the sample revision. New callers must send it
+    // so a page holding an earlier sample state cannot change its associations
+    // after a consume, move, correction, or aliquot has advanced the sample.
+    if(input.revision!==undefined)current(sample,input.revision);
+    check(typeof input.active==='boolean','请选择建立或解除自己的关联。');check(!input.active||!entry.deleted,'回收站记录不能建立新关联。',409);
     check(input.active||await first(env,'SELECT 1 FROM sample_links WHERE sample_id=? AND owner=? AND entry_id=?',sample.id,user.id,entry.id),'自己的关联不存在。',404);
     await env.DB.batch([...scopeGuard(env,user,access),...input.active?[query(env,'INSERT INTO mutation_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM entries WHERE id=? AND owner=? AND revision=?) THEN 1 ELSE 0 END',entry.id,user.id,entry.revision),query(env,'DELETE FROM mutation_guard')]:[],query(env,'INSERT INTO sample_links VALUES(?,?,?,?,?) ON CONFLICT(sample_id,owner,entry_id) DO UPDATE SET active=excluded.active',sample.id,user.id,entry.id,Number(input.active),now())]);return json(await view(env,user,sample.id));
   }
