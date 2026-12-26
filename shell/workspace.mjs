@@ -9,6 +9,7 @@ import {templatesRoute} from '../engine/src/templates.mjs';
 import {samplesRoute} from '../engine/src/samples.mjs';
 import {inventoryRoute} from '../engine/src/inventory.mjs';
 import {equipmentRoute} from '../engine/src/equipment.mjs';
+import {flowIndex,flowLinks} from '../engine/src/flow.mjs';
 import {projectWorkbenchRoute} from '../engine/src/project-workbench.mjs';
 import {plateReviewRoute} from '../engine/src/plate-review.mjs';
 
@@ -61,6 +62,8 @@ export function openWorkspace(filename){
     check(url.protocol==='colorlens:'&&url.host==='local'&&!url.username&&!url.password,'工作区地址无效。',403);
     check(post||request.method==='GET','请求方式无效。',405);
     const payload=post?await body(request,path==='/api/files/chunk'?1100000:500000):undefined;
+    if(!post&&path==='/api/flow/index')return flowIndex(env,user);
+    if(!post&&path==='/api/flow/links')return flowLinks(env,user,url.searchParams.get('entry'));
     if(!post&&path==='/api/workspace')return json({user});
     if(post&&fileWrite.test(path))return json(await upload(env,user,path,payload));
     if((post?notebookWrite:notebookRead).test(path))return notebookRoute(env,user,request,path,payload,url);
