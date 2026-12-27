@@ -16,7 +16,7 @@ for(const name of ['optics','cloud','report','photo-analysis-worker','icc-worker
   await build({entryPoints:[path.join(root,'web',name+'.mjs')],outfile:path.join(output,name+'.js'),bundle:true,format:module?'esm':'iife',platform:'browser',target:'es2022',external:module?['node:*','fs','path','url','module']:[],legalComments:'inline'});
 }
 await buildGlass({entry:'web/liquid-spectral/application.tsx',output,styles:'liquid-glass-utilities.css',application:true});
-let notices='Mirror / ColorLens · Windows Desktop 3.0.0-preview.1\n';
+let notices='Mirror / ColorLens · Windows Desktop 3.0.0-preview.2\n';
 for(const [name,file] of Object.entries({'ColorLens workbench':'web/third-party-notices.txt','Liquid Glass':'web/components/liquid-glass/LICENSE',...Object.fromEntries(['fflate','lcms-wasm','lucide','react','react-dom','scheduler','@ui-sdk/react','@ui-sdk/core'].map(name=>[name,'node_modules/'+name+'/'+(name==='lcms-wasm'?'LICENSE.md':'LICENSE')]))})){
   notices+='\n--- '+name+' ---\n'+await readFile(path.join(root,file),'utf8')+'\n';
 }
