@@ -39,7 +39,7 @@
         rejectHashNavigation(ticket);
         return false;
       }
-      currentWorkspace.leave?.();
+      if (!ticket.current()) return false;
     }
 
     const plateReview = window.ColorLensPlateReview;
@@ -48,7 +48,7 @@
         rejectHashNavigation(ticket);
         return false;
       }
-      plateReview.leave?.();
+      if (!ticket.current()) return false;
     }
 
     const targetWorkspace = workspaceForName(targetName);
@@ -357,11 +357,11 @@
     pageLoad?.abort();
     viewRevision++;
     byId("workspace-load-status").hidden = true;
-    const sections = {notebook: "notebook-view", analysis: "analysis-view", templates: "templates-page", samples: "samples-page", inventory: "inventory-page", equipment: "equipment-page", snapshots: "records-dialog", snapshot: "analysis-record-view", backup: "note-backup-dialog", guide: "notebook-guide-dialog", settings: "research-settings"};
+    const sections = {"project-workbench":"project-workbench-page","plate-review":"plate-review-page",notebook: "notebook-view", analysis: "analysis-view", templates: "templates-page", samples: "samples-page", inventory: "inventory-page", equipment: "equipment-page", snapshots: "records-dialog", snapshot: "analysis-record-view", backup: "note-backup-dialog", guide: "notebook-guide-dialog", settings: "research-settings"};
     for (const [route, identifier] of Object.entries(sections)) byId(identifier).hidden = name !== route;
     if (name !== "snapshot") window.ColorLensCloud.closeRecord();
     if (name !== "snapshots") window.ColorLensSnapshotLibrary?.clear();
-    const labels = {glasses: "眼镜采集", analysis: "分析工具", templates: "实验模板", samples: "样本与冻存", inventory: "库存与采购", equipment: "设备与预约", snapshots: "分析快照", snapshot: "分析快照 · 查看记录", backup: "数据与备份", guide: "使用指南"};
+    const labels = {"project-workbench":"课题工作台","plate-review":"排板与复核",glasses: "眼镜采集", analysis: "分析工具", templates: "实验模板", samples: "样本与冻存", inventory: "库存与采购", equipment: "设备与预约", snapshots: "分析快照", snapshot: "分析快照 · 查看记录", backup: "数据与备份", guide: "使用指南"};
     byId("page-location").textContent = name === "ai" ? "AI 科研助手" : name === "settings" ? "系统设置" : labels[name] || (notes.entry && !byId("notebook-editor").hidden ? "实验笔记" : "工作台");
     document.documentElement.dataset.workspaceView = name;
     const navigation = {notebook: "nav-notebook", analysis: "nav-workbench", templates: "nav-templates", samples: "nav-samples", inventory: "nav-inventory", equipment: "nav-equipment", snapshots: "nav-archive", backup: "nav-backup", guide: "nav-guide"};
@@ -381,6 +381,18 @@
     heading.tabIndex = -1;
     heading.focus({preventScroll:true});
     window.ColorLensResearch?.updateNavigation();
+  }
+
+  // Reserve the same navigation ticket as the notebook, before waiting for any save.
+  async function enterTool(name) {
+    if (!["project-workbench","plate-review"].includes(name)) return false;
+    const ticket = beginNavigation();
+    if (notes.working || !await prepareNavigation(name,ticket)) return false;
+    await flush().catch(ticket.onError);
+    if (!ticket.current() || notes.working || notes.dirty) return false;
+    setRoute(name);
+    view(name);
+    return true;
   }
 
   async function enterPage(name, recordId, snapshotId, ticket = beginNavigation()) {
@@ -574,6 +586,7 @@
   }
 
   async function openEntry(entryId, ticket = beginNavigation()) {
+    if (!await prepareNavigation("notebook",ticket)) return false;
     if (notes.working) throw new Error("请等待当前文件保存完成。");
     await flush().catch(ticket.onError);
     if (!ticket.current()) return;
@@ -590,6 +603,7 @@
     renderEditor();
     setRoute("entry/" + entryId);
     view("notebook");
+    return true;
   }
 
   async function createNote() {
@@ -605,6 +619,7 @@
     try {
       await flush().catch(ticket.onError);
       if (!ticket.current()) return;
+      if (!await prepareNavigation("notebook",ticket)) return;
       const entry = await api("/api/notebook/create", {data: {title: "未命名实验", date: localDate(), kind: "course"}}).catch(ticket.onError);
       if (!entry) return;
       if (!ticket.current()) {
@@ -1181,7 +1196,14 @@
     if (notes.dirty || notes.saving || notes.working) {event.preventDefault(); event.returnValue = "";}
   });
   document.addEventListener("visibilitychange", () => {if (document.visibilityState === "hidden" && notes.dirty) run(flush);});
-  window.ColorLensNotebook = {receiveFrame, analysisLink, prepareAnalysis, analysisSaved, confirmAction, flush, openEntry, openPage, openSettings: () => run(() => openPage("settings")), openAnalysisPath: (path) => run(() => showAnalysisPath(path)), focusSearch: () => run(() => dashboard({focusSearch:true})), reviewAnalysis: restoreAnalysis, getEntry: () => notes.entry};
+  window.ColorLensNotebook = {enterTool, dashboard, adoptPlateEntry(entry) {
+    if(document.documentElement.dataset.workspaceView!=="plate-review" || notes.dirty || notes.working || notes.saving)return;
+    if(!entry?.data || entry.deleted || entry.id!==window.ColorLensPlateReview.context().entryId)return;
+    if(notes.entry?.id===entry.id && notes.entry.revision>entry.revision)return;
+    notes.entry=entry;
+  }, detachIfUnlinked(ids) {
+    if(document.documentElement.dataset.workspaceView==="project-workbench" && notes.entry && !ids.includes(notes.entry.id) && !notes.dirty && !notes.working && !notes.saving) notes.entry=null;
+  },receiveFrame, analysisLink, prepareAnalysis, analysisSaved, confirmAction, flush, openEntry, openPage, openSettings: () => run(() => openPage("settings")), openAnalysisPath: (path) => run(() => showAnalysisPath(path)), focusSearch: () => run(() => dashboard({focusSearch:true})), reviewAnalysis: restoreAnalysis, getEntry: () => notes.entry};
 
   async function navigateHash(ticket) {
     const target = ticket.hash.slice(1).split("/");
@@ -1201,6 +1223,7 @@
       else if (target[0] === "inventory") await page("inventory", ["lot", "purchase"].includes(target[1]) && /^[a-f0-9]{32}$/.test(target[2] || "") ? target[1] + "/" + target[2] : undefined);
       else if (target[0] === "equipment") await page("equipment", /^[a-f0-9]{32}$/.test(target[1] || "") ? target[1] : undefined);
       else if (target[0] === "snapshot" && /^[a-f0-9]{32}$/.test(target[1] || "")) await page("snapshot", target[1]);
+      else if (target[0] === "plate-review") await window.ColorLensPlateReview?.open({entryId:notes.entry?.id});
       else if (target[0] === "project-workbench") {
         const projectWorkbench = window.ColorLensProjectWorkbench?.open;
         if (typeof projectWorkbench !== "function") throw new Error("课题工作台尚未准备好。");

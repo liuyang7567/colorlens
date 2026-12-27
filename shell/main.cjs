@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const root=path.join(__dirname,'..');
 const address='colorlens://local/';
 const icon=path.join(root,'assets','icon.ico');
-app.setName('镜析 ColorLens · Flow 预览');
+// Chromium uses this identifier in request headers. Keep it ASCII for the local protocol.
+app.setName('ColorLensFlow');
 app.setAppUserModelId('cn.colorlens.desktop.flowpreview');
 if(!app.commandLine.hasSwitch('user-data-dir'))app.setPath('userData',path.join(app.getPath('appData'),'ColorLensFlowPreview3'));
 const profile=app.getPath('userData');

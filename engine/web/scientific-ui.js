@@ -55,7 +55,7 @@
   document.querySelector('.scientific-skip')?.addEventListener('click',event=>{event.preventDefault();main?.focus();main?.scrollIntoView({block:'start'});});
   function searchExperiments(){
     if(document.querySelector('dialog[open]')||document.getElementById('cloud-auth')?.hidden===false)return;
-    window.ColorLensNotebook?.focusSearch();
+    if(window.ColorLensFlow)window.ColorLensFlow.choose();else window.ColorLensNotebook?.focusSearch();
   }
   document.getElementById('workspace-search')?.addEventListener('click',searchExperiments);
   document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')&&document.getElementById('cloud-auth')?.hidden!==false){event.preventDefault();searchExperiments();}});

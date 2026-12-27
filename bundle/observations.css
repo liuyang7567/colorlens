@@ -1,0 +1,224 @@
+dialog.cl-observations {
+  --obs-gutter: 20px;
+  --obs-columns: minmax(0, 1fr) minmax(204px, 1.05fr) minmax(0, 1.28fr);
+  --obs-accent: var(--action, var(--green));
+  width: min(800px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(84vh, 720px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+dialog.cl-observations[open], .cl-observations .obs-body {
+  display: flex;
+  flex-direction: column;
+}
+dialog.cl-observations::backdrop { background: rgb(9 24 34 / 38%); }
+.cl-observations [hidden] { display: none !important; }
+.cl-observations .obs-body { min-height: 0; }
+.cl-observations .obs-body > :not(.obs-list) { flex: none; }
+.cl-observations :is(.obs-header, .obs-footer, .obs-discard) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px var(--obs-gutter);
+  flex: none;
+}
+.cl-observations .obs-header { justify-content: space-between; padding-bottom: 10px; }
+.cl-observations .obs-title { min-width: 0; }
+.cl-observations .obs-title h2 { margin: 0; font-size: 19px; font-weight: 650; }
+.cl-observations .obs-project {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cl-observations .obs-modes, .cl-observations .obs-options {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--lift, var(--bg));
+}
+.cl-observations :is(.obs-modes button, .obs-option span) {
+  display: block;
+  margin: 0;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  text-align: center;
+}
+.cl-observations .obs-modes button[aria-pressed=true] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 15 30 / 10%);
+}
+.cl-observations .obs-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 14px;
+  padding: 0 var(--obs-gutter) 14px;
+}
+.cl-observations .obs-context:has(.obs-time-label[hidden]) > :first-child { grid-column: 1 / -1; }
+.cl-observations :is(.obs-context label, .obs-reason, .obs-check, .obs-option) {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cl-observations :is(.obs-context, .obs-reason, .obs-person) :is(select, input[type=text], input[type=datetime-local], textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  border-radius: 7px;
+}
+.cl-observations .obs-context .obs-entry { text-overflow: ellipsis; }
+.cl-observations .obs-time { font-variant-numeric: tabular-nums; }
+.cl-observations .obs-grid {
+  display: grid;
+  grid-template-columns: var(--obs-columns);
+  align-items: center;
+  gap: 8px 14px;
+  padding: 9px var(--obs-gutter);
+}
+.cl-observations .obs-head {
+  background: var(--field, var(--bg));
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.cl-observations .obs-check { display: flex; align-items: center; gap: 10px; }
+.cl-observations label.obs-check { cursor: pointer; }
+.cl-observations .obs-check input[type=checkbox] {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.cl-observations .obs-list {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 10px;
+}
+.cl-observations .obs-empty { padding: 32px 16px; color: var(--muted); text-align: center; }
+.cl-observations .obs-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.cl-observations .obs-name strong { font-size: 14px; font-weight: 600; color: var(--ink); }
+.cl-observations .obs-name small { margin-top: 2px; font-size: 12px; }
+.cl-observations :is(.obs-person, .obs-history-row) + :is(.obs-person, .obs-history-row) { border-top: 1px solid var(--line); }
+.cl-observations .obs-selected { background: color-mix(in srgb, var(--soft) 32%, transparent); }
+.cl-observations .obs-person .obs-field { margin: 0; resize: vertical; max-height: 130px; }
+.cl-observations .obs-field::placeholder { font-size: 12px; }
+.cl-observations .obs-description { grid-column: 2 / -1; border-inline-start: 3px solid var(--error, #a03e39); }
+.cl-observations .obs-option { flex: 1; position: relative; }
+.cl-observations .obs-option span { padding: 4px 3px; font-size: 13px; font-weight: 500; line-height: 20px; }
+.cl-observations .obs-option input[type=radio] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cl-observations .obs-option input:disabled + span { opacity: .55; }
+.cl-observations .obs-option input:enabled:hover + span { background: var(--paper); }
+.cl-observations .obs-option input:focus-visible + span { outline: 2px solid var(--focus, currentColor); outline-offset: 1px; }
+.cl-observations .obs-option input:checked + span {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: currentColor;
+  font-weight: 650;
+}
+.cl-observations .obs-option input[value=normal]:checked + span,
+.cl-observations .obs-result[data-status=normal] { color: var(--success, var(--green)); }
+.cl-observations .obs-option input[value=abnormal]:checked + span,
+.cl-observations .obs-result[data-status=abnormal], .cl-observations .obs-drop { color: var(--error, #a03e39); }
+.cl-observations .obs-history-row {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(150px, .85fr) minmax(0, 1.5fr) auto;
+  gap: 10px 14px;
+  align-items: center;
+  padding: 12px var(--obs-gutter);
+}
+.cl-observations .obs-when { display: grid; font-variant-numeric: tabular-nums; }
+.cl-observations .obs-when time { font-size: 12px; color: var(--muted); }
+.cl-observations .obs-history-content { overflow-wrap: anywhere; white-space: pre-wrap; }
+.cl-observations .obs-history-content p { margin: 0; }
+.cl-observations .obs-reason { padding: 8px var(--obs-gutter) 14px; }
+.cl-observations :is(.obs-footer, .obs-discard) { border-top: 1px solid var(--line); }
+.cl-observations .obs-count, .cl-observations .obs-discard span {
+  flex: 1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.cl-observations .obs-button {
+  padding: 7px 14px;
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.cl-observations .obs-button:hover:enabled { border-color: var(--obs-accent); }
+.cl-observations .obs-button.obs-save {
+  color: var(--brand-text, white);
+  background: var(--obs-accent);
+  border-color: var(--obs-accent);
+  font-weight: 600;
+}
+.cl-observations .obs-message {
+  flex: none;
+  padding: 8px var(--obs-gutter);
+  color: var(--error, #a03e39);
+  background: color-mix(in srgb, currentColor 7%, var(--paper));
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  dialog.cl-observations { --obs-gutter: 14px; max-height: 92vh; }
+  .cl-observations .obs-grid { grid-template-columns: minmax(0, 1fr) minmax(175px, 1.2fr); }
+  .cl-observations .obs-head > :last-child { display: none; }
+  .cl-observations .obs-person .obs-field { grid-column: 1 / -1; }
+  .cl-observations .obs-person:not(.obs-selected) .obs-field { display: none; }
+  .cl-observations .obs-history-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .cl-observations .obs-history-content { grid-column: 1 / -1; grid-row: 2; }
+  .cl-observations :is(.obs-footer, .obs-discard) { flex-wrap: wrap; justify-content: flex-end; }
+}
+@media (max-width: 500px) {
+  .cl-observations .obs-header { align-items: flex-start; flex-direction: column; }
+  .cl-observations .obs-context, .cl-observations .obs-grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .cl-observations .obs-head > span { display: none; }
+  .cl-observations .obs-title { max-width: 100%; }
+  .cl-observations :is(.obs-count, .obs-discard span) { flex-basis: 100%; }
+}
+@media (max-height: 540px) {
+  dialog.cl-observations { overflow: auto; max-height: 95vh; }
+  .cl-observations .obs-body { flex: none; }
+  .cl-observations .obs-list { max-height: 48vh; }
+}

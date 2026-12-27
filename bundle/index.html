@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#F3F6F8">
-  <title>镜析 ColorLens · Windows 桌面版 V2.5.0</title>
+  <title>镜析 ColorLens 3 · 隔离预览</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/notebook.css">
@@ -38,6 +38,10 @@
   <link rel="stylesheet" href="/desktop.css">
   <link rel="stylesheet" href="/optics.css">
   <script defer src="/optics.js"></script>
+  <link rel="stylesheet" href="/observations.css">
+  <link rel="stylesheet" href="/flow.css">
+  <script defer src="/observations.js"></script>
+  <script defer src="/flow.js"></script>
 </head>
 <body>
   <a class="scientific-skip" href="#main-workspace">跳转到主要内容</a>
@@ -54,7 +58,7 @@
       <button class="nav-button" id="nav-backup"><svg viewBox="0 0 24 24"><path d="M4 3h14l3 3v15H3V3ZM7 3v6h10V3M7 21v-8h10v8"/></svg>数据与备份</button>
       <button class="nav-button" id="nav-guide"><svg viewBox="0 0 24 24"><path d="M4 4h6a2 2 0 0 1 2 2v15a4 4 0 0 0-4-2H4ZM20 4h-6a2 2 0 0 0-2 2v15a4 4 0 0 1 4-2h4Z"/></svg>使用指南</button>
     </nav>
-    <div class="sidebar-section"><span class="tiny-label">你的本地实验空间</span><div class="analysis-type"><span class="tube-icon">⌑</span><span>记录 · 保存 · 分析<small>Notebook + 18 assay references</small></span><span class="mini-badge">V2.5.0</span></div></div>
+    <div class="sidebar-section"><span class="tiny-label">你的本地实验空间</span><div class="analysis-type"><span class="tube-icon">⌑</span><span>记录 · 保存 · 分析<small>Notebook + 18 assay references</small></span><span class="mini-badge">3.0 预览</span></div></div>
     <div class="sidebar-note"><div class="note-orbit" aria-hidden="true"><span></span></div><strong>每个发现，都有来处</strong><p>留下真实过程与原始资料。让下一次实验，从这一次出发。</p><button class="text-button" id="sidebar-demo">体验颜色分析演示 <span>↗</span></button></div>
     <div class="sidebar-footer"><span class="online-dot"></span>本机实验库<span id="runtime-label">WEB</span></div>
   </aside>
@@ -83,6 +87,7 @@
         <section id="notebook-editor" hidden>
           <div class="note-editor-top"><button class="text-button" id="note-back" data-optic="back">所有实验</button><span id="note-save-state" data-phase="saved" role="status" aria-live="polite">正在读取记录…</span><button class="text-button" id="note-save-now" data-optic="write">立即保存</button></div>
           <div class="notebook-heading editor-heading"><div><h1 id="note-editor-heading">实验笔记</h1><p id="note-editor-provenance"></p></div><div class="note-toolbar"><details id="note-more-tools"><summary>更多操作</summary><div id="note-tool-list"><button class="button secondary" id="note-history" data-optic="history">修改历史</button><button class="button secondary" id="note-duplicate">再做一次</button></div></details><button class="button primary" id="note-complete" data-optic="check">完成并锁定</button><button class="button primary" id="note-reopen" hidden data-optic="write">添加修订</button><button class="button secondary" id="note-recover" hidden data-optic="undo">从回收站恢复</button></div></div>
+          <section id="flow-record" aria-label="实验关联"></section>
           <div class="note-locked" id="note-lock-notice" hidden></div>
           <div class="note-editor-grid"><div class="note-primary-column"><form class="panel note-form" id="note-form"><div class="note-section-heading"><span class="section-index">01</span><h2>实验笔记</h2><span id="note-status-badge" class="badge neutral">进行中</span></div><label class="note-title-label">实验标题<input id="note-title" maxlength="200" placeholder="例如：琥珀酸脱氢酶竞争性抑制实验"></label><div class="note-body-section"><div class="note-body-toolbar"><label for="note-body">自由笔记 · 图文正文</label><button class="button secondary" id="note-insert-image" type="button" data-optic="image">插入图片</button></div><p class="note-body-hint">把光标放在文字中，再插入图片。也可直接粘贴截图；图片后可以继续写。</p><div class="note-rich-body" id="note-rich-body"><textarea id="note-body" class="note-body-text" rows="12" maxlength="100000" aria-label="实验笔记正文" placeholder="写下今天的计划、真实观察、意外情况和想法。可在文字中插入图片。"></textarea></div></div><details class="note-metadata" open><summary>实验信息</summary><div class="note-fields"><label>实验日期<input id="note-date" type="date" required></label><label>操作者<input id="note-operator" maxlength="100" placeholder="选填"></label><label>所属课程 / 课题<input id="note-project" maxlength="120" list="note-project-options" placeholder="例如：生物化学实验"></label><label>类别<select id="note-kind"><option value="course">课程实验</option><option value="research">课题研究</option><option value="general">其他实验</option></select></label><label class="note-tags-field">标签<input id="note-tags" maxlength="400" placeholder="用逗号分隔，如：预实验, 蛋白测定"></label><label>记录方式<select id="note-template"><option value="free">自由笔记</option><option value="report">实验报告模板</option></select></label></div></details><div id="note-structured" hidden><div class="note-template-caption">可选栏目 · 自由笔记仍然保留，切换模板不会清空内容</div><label>实验目的<textarea id="note-purpose" rows="3" maxlength="20000"></textarea></label><label>材料与试剂<textarea id="note-materials" rows="4" maxlength="20000" placeholder="试剂盒可填写厂家、货号、物种、批次和说明书版本"></textarea></label><label>实验方案 / 操作步骤<textarea id="note-procedure" rows="5" maxlength="40000"></textarea></label><label>实际结果<textarea id="note-results" rows="4" maxlength="40000" placeholder="记录实际观察，不自动生成实验结果"></textarea></label><label>讨论、偏差与下一步<textarea id="note-discussion" rows="4" maxlength="40000"></textarea></label></div></form>
           <section class="panel note-events-panel"><div class="note-section-heading"><span class="section-index">02</span><h2>过程时间线</h2><span class="note-hint">添加时记录本机时间</span></div><div class="note-event-compose"><label for="note-event-text">新的观察 / 操作<textarea id="note-event-text" rows="3" maxlength="4000" placeholder="例如：14:20 开始显色；发现第三管有沉淀，已拍照保留。"></textarea></label><button class="button secondary" id="note-add-event">＋ 添加过程记录</button></div><ol id="note-events" class="note-timeline"></ol></section></div>
@@ -243,19 +248,22 @@
 
       </div>
 
-      <section class="panel instrument-workspace" id="instrument-workspace" hidden><div class="panel-header"><div><span class="section-index">01</span><h2>仪器读数整理</h2><span class="badge" id="instrument-source-badge">等待导入</span></div><span class="results-method">OD 为仪器测量值，不从照片生成</span></div><div class="instrument-intro">导入酶标仪 / 分光光度计 CSV，查看空白扣除、重复孔均值、SD、CV 与标准品读数。当前版本不拟合浓度曲线，也不自动计算细胞活率或酶活性。</div><div class="instrument-actions"><button class="button primary" id="instrument-import" data-optic="import">导入 CSV</button><button class="button secondary" id="instrument-demo">载入模拟读数</button><button class="button secondary" id="instrument-template" data-optic="export">下载 CSV 格式模板</button><span id="instrument-filename">也可在下方直接粘贴数据</span></div><label class="instrument-csv-label" for="instrument-csv">CSV 内容 · sample_id / role / od 为必填列<textarea id="instrument-csv" rows="9" spellcheck="false" placeholder="sample_id,role,well,od,reference_od,standard_concentration&#10;Blank,blank,A1,0.080,,&#10;Sample-A,sample,A2,0.420,,&#10;Sample-A,sample,A3,0.435,,"></textarea></label><div class="instrument-settings"><label>主读数波长（nm）<input id="instrument-wavelength" type="number" min="200" max="1000" value="450"></label><label>参考波长（选填，nm）<input id="instrument-reference-wavelength" type="number" min="200" max="1000" placeholder="例如 620"></label><label>标准品浓度单位<input id="instrument-unit" maxlength="30" placeholder="如 pg/mL，由用户确认"></label><label class="check-label"><input id="instrument-subtract" type="checkbox">统一扣除 role=blank 的平均值<small>请确认导入数据此前未扣过空白；SOD 专用多空白不适用。</small></label><label class="check-label"><input id="instrument-simulated" type="checkbox">这是一份模拟 / 演示数据</label></div><div class="instrument-run"><button class="button primary" id="instrument-analyze" data-optic="graph">整理读数与检查重复孔</button><span>保留导入文本、处理选项和方法来源</span></div><p id="od-status" class="operation-status" role="status"></p><div id="instrument-result" aria-live="polite"></div><div class="result-actions"><button type="button" class="button secondary" id="od-save-result" hidden data-optic="write">保存读数快照</button></div></section>
+      <section class="panel instrument-workspace" id="instrument-workspace" hidden><div class="panel-header"><div><span class="section-index">01</span><h2>仪器读数整理</h2><span class="badge" id="instrument-source-badge">等待导入</span></div><span class="results-method">OD 为仪器测量值，不从照片生成</span></div><div class="instrument-intro">导入 CSV、TSV 或纯值 Excel 表格，查看空白扣除、重复孔均值、SD、CV 与标准品读数。当前版本不拟合浓度曲线，也不自动计算细胞活率或酶活性。</div><div class="instrument-actions"><button class="button primary" id="instrument-import" data-optic="import">导入表格</button><button class="button secondary" id="instrument-demo">载入模拟读数</button><button class="button secondary" id="instrument-template" data-optic="export">下载 CSV 格式模板</button><span id="instrument-filename">也可在下方直接粘贴数据</span></div><label class="instrument-csv-label" for="instrument-csv">表格内容 · sample_id / role / od 为必填列<textarea id="instrument-csv" rows="9" spellcheck="false" placeholder="sample_id,role,well,od,reference_od,standard_concentration&#10;Blank,blank,A1,0.080,,&#10;Sample-A,sample,A2,0.420,,&#10;Sample-A,sample,A3,0.435,,"></textarea></label><div class="instrument-settings"><label>主读数波长（nm）<input id="instrument-wavelength" type="number" min="200" max="1000" value="450"></label><label>参考波长（选填，nm）<input id="instrument-reference-wavelength" type="number" min="200" max="1000" placeholder="例如 620"></label><label>标准品浓度单位<input id="instrument-unit" maxlength="30" placeholder="如 pg/mL，由用户确认"></label><label class="check-label"><input id="instrument-subtract" type="checkbox">统一扣除 role=blank 的平均值<small>请确认导入数据此前未扣过空白；SOD 专用多空白不适用。</small></label><label class="check-label"><input id="instrument-simulated" type="checkbox">这是一份模拟 / 演示数据</label></div><div class="instrument-run"><button class="button primary" id="instrument-analyze" data-optic="graph">整理读数与检查重复孔</button><span>保留导入文本、处理选项和方法来源</span></div><p id="od-status" class="operation-status" role="status"></p><div id="instrument-result" aria-live="polite"></div><div class="result-actions"><button type="button" class="button secondary" id="od-save-result" hidden data-optic="write">保存读数快照</button></div></section>
 
+      <section class="panel metadata-panel"><details id="experiment-details"><summary><span class="section-index">04</span><strong>实验信息与追溯</strong><span class="details-hint">补充实际试剂盒、批次与实验条件</span></summary><div class="metadata-grid"><label>实验名称<input id="shared-experiment-name" maxlength="120" placeholder="可同步照片工作区实验名"></label><label>实验日期<input id="experiment-date" type="date"></label><label>操作者<input id="experiment-operator" maxlength="100" placeholder="选填"></label><label>实际厂家<input id="experiment-manufacturer" maxlength="160" placeholder="参考模板不等于你的实际试剂盒"></label><label>实际货号<input id="experiment-catalog-number" maxlength="100" placeholder="按试剂盒包装填写"></label><label>实际物种<input id="experiment-species" maxlength="100" placeholder="如人 / 小鼠 / 大鼠"></label><label>批号<input id="experiment-lot" maxlength="100" placeholder="选填"></label><label>说明书版本<input id="experiment-protocol-version" maxlength="100" placeholder="选填"></label><label>设备<input id="experiment-device" maxlength="160" placeholder="如小米 AI 眼镜 / 酶标仪型号"></label><label>光照 / 实验条件<input id="experiment-lighting" maxlength="160" placeholder="照片光照或仪器测量条件"></label><label>反应时间<input id="experiment-reaction-time" maxlength="100" placeholder="例如：终止后 10 分钟"></label><label>照片数据类型<select id="import-kind"><option value="real">实际拍摄照片</option><option value="simulated">模拟 / 演示图片</option></select></label><label class="wide">实验备注<textarea id="experiment-notes" rows="2" maxlength="2000" placeholder="记录输入数据是否已做参考或空白校正；不自动生成生物学结论。"></textarea></label></div><div class="image-provenance" id="image-provenance"></div></details></section>
+      </div>
       <section id="project-workbench-page" class="workspace-page project-workbench-page" hidden aria-labelledby="project-workbench-heading">
-        <div class="dialog-header project-workbench-header"><div><span class="eyebrow">PRIVATE RESEARCH WORKBENCH</span><h1 id="project-workbench-heading">课题总档与离线复盘</h1><p>管理本机私有课题、个体事件和结构化离线预览。</p></div><div class="project-workbench-header-actions"><a id="pwb-back-notebook" class="button secondary" href="#notebook">返回我的实验</a><span class="badge neutral">本机隔离</span></div></div>
-        <div class="project-workbench-notice" role="note">当前功能只写入这台 Windows 用户的本机实验库，不提供多人共享。旧实验仅按 entry_id 显式关联，原文和附件不会复制。</div>
+        <div class="dialog-header project-workbench-header"><div><span class="eyebrow">PROJECT</span><h1 id="project-workbench-heading">课题工作台</h1><p>把实验关联到课题，保留每次方案修订。</p></div><div class="project-workbench-header-actions"><a id="pwb-back-notebook" class="button secondary" href="#notebook">返回我的实验</a><span class="badge neutral">本机隔离</span></div></div>
+        <p class="flow-local">当前功能只写入这台 Windows 用户的本机实验库，预览版与正式库分开保存。</p>
+        <div class="flow-tabs" role="group" aria-label="课题视图"><button data-section="overview" type="button">方案与实验</button><button data-section="subjects" type="button">个体与观察</button><button type="button" data-section="review">课题复盘</button></div>
         <div class="project-workbench-toolbar">
-          <label>当前课题<select id="pwb-project-select"><option value="">请选择或新建课题</option></select></label>
+          <label hidden>当前课题<select id="pwb-project-select"><option value="">请选择或新建课题</option></select></label>
           <button type="button" class="button primary" id="pwb-new-project">新建课题</button>
-          <span id="pwb-project-state" class="operation-status" role="status">尚未选择课题</span>
+          <button id="pwb-switch" type="button" class="button secondary">切换课题</button><button id="pwb-observe" type="button" class="button primary">批量观察</button><span id="pwb-project-state" class="operation-status" role="status">尚未选择课题</span>
           <button type="button" class="button secondary" id="pwb-open-plate-review" data-optic="plate">排板复核</button>
         </div>
         <div class="project-workbench-columns">
-          <section class="panel project-workbench-card"><div class="panel-header"><div><span class="section-index">P01</span><h2>课题总档</h2></div><span id="pwb-project-revision" class="badge neutral">未选择</span></div>
+          <section class="panel project-workbench-card"><div class="panel-header"><div><span class="section-index">01</span><h2>课题总档</h2></div><span id="pwb-project-revision" class="badge neutral">未选择</span></div>
             <form id="pwb-project-form" class="project-workbench-form">
               <label>课题标题<input id="pwb-project-title" maxlength="200" required placeholder="例如：炎症指标与体重变化"></label>
               <label>研究目标<textarea id="pwb-project-objective" rows="3" maxlength="20000"></textarea></label>
@@ -272,20 +280,28 @@
           </section>
         </div>
         <div class="project-workbench-columns">
-          <section class="panel project-workbench-card"><div class="panel-header"><div><span class="section-index">P02</span><h2>个体档案</h2></div><span id="pwb-individual-count" class="count-pill">0</span></div>
-            <form id="pwb-individual-form" class="project-workbench-form"><input id="pwb-individual-id" type="hidden"><label>个体标识<input id="pwb-individual-label" maxlength="120" required placeholder="本机内部代号"></label><div class="project-workbench-form-grid"><label>物种<input id="pwb-individual-species" maxlength="100"></label><label>分组<input id="pwb-individual-group" maxlength="120"></label></div><label>预留 sample_id<input id="pwb-individual-sample" maxlength="100" placeholder="可留空，不改样本模块"></label><label>元数据 JSON<textarea id="pwb-individual-metadata" rows="2" placeholder="可留空，例如 {&quot;sex&quot;:&quot;F&quot;}"></textarea></label><button type="submit" class="button secondary" id="pwb-individual-save">新增个体</button></form>
+          <section class="panel project-workbench-card"><div class="panel-header"><div><span class="section-index">01</span><h2>个体档案</h2></div><span id="pwb-individual-count" class="count-pill">0</span></div>
+            <form id="pwb-individual-form" class="project-workbench-form"><input id="pwb-individual-id" type="hidden"><label>个体标识<input id="pwb-individual-label" maxlength="120" required placeholder="本机内部代号"></label><div class="project-workbench-form-grid"><label>物种<input id="pwb-individual-species" maxlength="100"></label><label>分组<input id="pwb-individual-group" maxlength="120"></label></div><label>关联样本编号（选填）<input id="pwb-individual-sample" maxlength="100" placeholder="可留空，不改样本模块"></label><label>个体备注<textarea id="pwb-individual-note" maxlength="2000" rows="2" placeholder="补充特征、分组依据或备注"></textarea></label><details><summary>高级字段</summary><label>元数据 JSON<textarea id="pwb-individual-metadata" rows="2" placeholder="可留空，例如 {&quot;sex&quot;:&quot;F&quot;}"></textarea></label></details><div class="project-workbench-actions"><button type="submit" class="button secondary" id="pwb-individual-save">新增个体</button><button type="button" class="text-button" id="pwb-individual-reset">清空</button></div></form>
             <div id="pwb-individual-list" class="project-workbench-list"></div>
           </section>
           <section class="panel project-workbench-card"><div class="panel-header"><div><span class="section-index">事件</span><h2>个体事件</h2></div><span id="pwb-event-count" class="count-pill">0</span></div>
-            <form id="pwb-event-form" class="project-workbench-form"><input id="pwb-event-id" type="hidden"><label>所属个体<select id="pwb-event-individual" required><option value="">先选择个体</option></select></label><label>事件类型<select id="pwb-event-kind"><option value="observation">观察</option><option value="weight">体重</option><option value="medication">给药</option><option value="imaging">影像</option><option value="epigenetic">表观</option><option value="deviation">偏差</option><option value="endpoint">终点</option><option value="death">死亡</option><option value="sudden_death">猝死</option><option value="custom">自定义</option></select></label><div class="project-workbench-form-grid"><label>计划时间<input id="pwb-event-planned" type="datetime-local"></label><label>实际时间<input id="pwb-event-actual" type="datetime-local"></label></div><label>预留 sample_id<input id="pwb-event-sample" maxlength="100"></label><label>事件数据 JSON<textarea id="pwb-event-data" rows="3" placeholder="例如 {&quot;value&quot;:21.5,&quot;unit&quot;:&quot;g&quot;}"></textarea></label><div class="project-workbench-actions"><button type="submit" class="button secondary" id="pwb-event-save">新增事件</button><button type="button" class="text-button" id="pwb-event-reset">清空</button></div></form>
+            <form id="pwb-event-form" class="project-workbench-form"><input id="pwb-event-id" type="hidden"><label>所属个体<select id="pwb-event-individual" required><option value="">先选择个体</option></select></label><label>事件类型<select id="pwb-event-kind"><option value="observation">观察</option><option value="weight">体重</option><option value="medication">给药</option><option value="imaging">影像</option><option value="epigenetic">表观</option><option value="deviation">偏差</option><option value="endpoint">终点</option><option value="death">死亡</option><option value="sudden_death">猝死</option><option value="custom">自定义</option></select></label><div class="project-workbench-form-grid"><label>计划时间<input id="pwb-event-planned" type="datetime-local"></label><label>实际时间<input id="pwb-event-actual" type="datetime-local"></label></div><label>关联样本编号（选填）<input id="pwb-event-sample" maxlength="100"></label><label>事件记录<textarea id="pwb-event-note" maxlength="4000" rows="3" placeholder="记录观察、操作或偏差说明"></textarea></label><details><summary>高级字段</summary><label>结构化数据（JSON，选填）<textarea id="pwb-event-data" rows="3" placeholder="例如 {&quot;value&quot;:21.5,&quot;unit&quot;:&quot;g&quot;}"></textarea></label></details><div class="project-workbench-actions"><button type="submit" class="button secondary" id="pwb-event-save">新增事件</button><button type="button" class="text-button" id="pwb-event-reset">清空</button></div></form>
             <div id="pwb-event-list" class="project-workbench-list"></div>
           </section>
         </div>
-        <section class="panel project-workbench-card project-review-card"><div class="panel-header"><div><span class="section-index">P06</span><h2>离线课题复盘</h2></div><span class="badge neutral">不上传</span></div>
+        <section class="panel project-workbench-card project-review-card"><div class="panel-header"><div><span class="section-index">01</span><h2>离线课题复盘</h2></div><span class="badge neutral">不上传</span></div>
           <p class="project-workbench-help">选择需要纳入预览的实验、个体和事件。生成过程只在本机整理，不调用真实外部模型，也不包含图片、原始正文、姓名、批号或自定义组名。</p>
           <div class="project-review-selection"><div><h3>实验记录</h3><div id="pwb-review-entries" class="project-workbench-checklist"></div></div><div><h3>个体</h3><div id="pwb-review-individuals" class="project-workbench-checklist"></div></div><div><h3>事件</h3><div id="pwb-review-events" class="project-workbench-checklist"></div></div></div>
           <div class="project-workbench-actions"><button type="button" class="button primary" id="pwb-review-preview">生成离线预览</button><button type="button" class="button secondary" id="pwb-review-save" disabled>保存离线复盘版本</button><span id="pwb-review-state" role="status"></span></div>
-          <pre id="pwb-review-preview-output" class="project-review-preview" tabindex="0">请选择课题后生成预览。</pre>
+          <section id="pwb-review-preview-output" class="project-review-preview" aria-live="polite" tabindex="0">请选择课题后生成预览。</section>
+          <details id="pwb-history" class="project-review-history">
+            <summary>已保存的复盘版本</summary>
+            <div class="project-workbench-actions">
+              <label>复盘记录<select id="pwb-history-list"></select></label>
+              <label>版本<select id="pwb-history-version"></select></label>
+            </div>
+            <section id="pwb-history-output" class="project-review-preview" aria-live="polite"></section>
+          </details>
         </section>
       </section>
 
@@ -294,7 +310,7 @@
           <div><span class="eyebrow">PLATE REVIEW</span><h1 id="plate-review-heading">排板复核</h1><p>读取候选孔位，逐孔确认并留下可追溯的人工修订。</p></div>
           <div class="plate-review-header-actions"><span class="badge neutral">本机隔离</span><button type="button" class="button secondary" id="plate-review-close">返回分析</button></div>
         </div>
-        <div class="plate-review-notice" role="note">当前页面只写入本机隔离数据库。所有读取和保存都绑定当前 <code>entry_id</code>、实验版本和排板修订号，旧响应不会覆盖新选择。</div>
+        <div class="plate-review-notice" role="note">当前页面只写入本机隔离数据库。请核对实验与版本，修改孔位后重新确认。</div>
         <div class="plate-review-toolbar">
           <label>实验记录<select id="plate-review-entry-select"><option value="">正在读取实验记录…</option></select></label>
           <label>排板记录<select id="plate-review-record-select" disabled><option value="">先选择实验记录</option></select></label>
@@ -304,7 +320,7 @@
         </div>
         <div class="plate-review-columns">
           <section class="panel plate-review-card">
-            <div class="panel-header"><div><span class="section-index">P04</span><h2>候选孔位与逐孔确认</h2></div><span id="plate-review-record-identity" class="badge neutral">未选择记录</span></div>
+            <div class="panel-header"><div><span class="section-index">01</span><h2>候选孔位与逐孔确认</h2></div><span id="plate-review-record-identity" class="badge neutral">未选择记录</span></div>
             <form id="plate-review-form" class="plate-review-form">
               <div class="plate-review-form-grid">
                 <label>板次 / 排板名称<input id="plate-review-label" maxlength="160" required placeholder="例如：2026-12-23 板次 A"></label>
@@ -328,11 +344,9 @@
         </div>
       </section>
 
-      <section class="panel metadata-panel"><details id="experiment-details"><summary><span class="section-index">04</span><strong>实验信息与追溯</strong><span class="details-hint">补充实际试剂盒、批次与实验条件</span></summary><div class="metadata-grid"><label>实验名称<input id="shared-experiment-name" maxlength="120" placeholder="可同步照片工作区实验名"></label><label>实验日期<input id="experiment-date" type="date"></label><label>操作者<input id="experiment-operator" maxlength="100" placeholder="选填"></label><label>实际厂家<input id="experiment-manufacturer" maxlength="160" placeholder="参考模板不等于你的实际试剂盒"></label><label>实际货号<input id="experiment-catalog-number" maxlength="100" placeholder="按试剂盒包装填写"></label><label>实际物种<input id="experiment-species" maxlength="100" placeholder="如人 / 小鼠 / 大鼠"></label><label>批号<input id="experiment-lot" maxlength="100" placeholder="选填"></label><label>说明书版本<input id="experiment-protocol-version" maxlength="100" placeholder="选填"></label><label>设备<input id="experiment-device" maxlength="160" placeholder="如小米 AI 眼镜 / 酶标仪型号"></label><label>光照 / 实验条件<input id="experiment-lighting" maxlength="160" placeholder="照片光照或仪器测量条件"></label><label>反应时间<input id="experiment-reaction-time" maxlength="100" placeholder="例如：终止后 10 分钟"></label><label>照片数据类型<select id="import-kind"><option value="real">实际拍摄照片</option><option value="simulated">模拟 / 演示图片</option></select></label><label class="wide">实验备注<textarea id="experiment-notes" rows="2" maxlength="2000" placeholder="记录输入数据是否已做参考或空白校正；不自动生成生物学结论。"></textarea></label></div><div class="image-provenance" id="image-provenance"></div></details></section>
-      </div>
       <section id="research-settings" class="panel workspace-page" hidden>
         <div class="dialog-header"><div><h1>系统设置</h1><p>管理工作区的显示方式和数据选项。</p></div></div>
-        <div class="settings-grid">
+        <div class="settings-grid"><label class="flow-glass-setting"><input type="checkbox" id="flow-opaque"> 关闭界面透明效果</label>
           <section><h2>外观与布局</h2><label for="workbench-theme">颜色主题
             <select id="workbench-theme"><option value="light">浅色</option><option value="dark">深色 · 黑夜</option><option value="system">跟随系统</option><option value="auto">定时自动</option></select>
           </label><p id="theme-preview-state" role="status"></p>
@@ -358,15 +372,15 @@
           </section>
           <section><h2>数据与设备</h2><div class="settings-actions"><button class="button secondary" type="button" data-workbench-nav="backup">数据与备份</button><button class="button secondary" type="button" data-workbench-nav="equipment">设备与预约</button></div></section>
           <section><h2>本机工作区</h2><p>当前 Windows 用户下保存。实验记录与网页版相互独立。</p><button class="button secondary" type="button" data-desktop-backup>备份本机实验库</button></section>
-          <section><h2>帮助与版本</h2><p>镜析 ColorLens · Windows V2.5.0</p><button class="button secondary" type="button" data-workbench-nav="guide">打开使用指南</button></section>
+          <section><h2>帮助与版本</h2><p>镜析 ColorLens · Windows 3.0 预览</p><button class="button secondary" type="button" data-workbench-nav="guide">打开使用指南</button></section>
         </div>
       </section>
-      <footer class="page-footer"><span>镜析 ColorLens · 教学与科研显色辅助分析</span><span>Windows V2.5.0 · 非临床用途</span></footer>
+      <footer class="page-footer"><span>镜析 ColorLens · 教学与科研显色辅助分析</span><span>Windows 3.0 预览 · 非临床用途</span></footer>
     </main>
   </div>
 
   <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-  <input id="instrument-file" type="file" accept=".csv,text/csv" hidden>
+  <input id="instrument-file" type="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values" hidden>
   <input id="note-files" type="file" accept=".jpg,.jpeg,.png,.webp,.csv,.pdf,.txt,.md,.xlsx,.docx,.pptx" multiple hidden>
   <input id="note-inline-files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
   <input id="note-backup-file" type="file" accept=".zip,application/zip" hidden>

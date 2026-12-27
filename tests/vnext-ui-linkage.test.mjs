@@ -63,7 +63,8 @@ function runPreferences(recentRoute,hash='#analysis'){
 test('导航入口、返回和最近路由都包含课题工作台',()=>{
   assert.match(source.index,/id="nav-project-workbench"/);
   assert.match(source.index,/id="pwb-back-notebook"[^>]+href="#notebook"/);
-  assert.match(source.research,/window\.history\.pushState\(null,"","#project-workbench"\)/);
+  assert.ok(source.research.includes('window.ColorLensNotebook.enterTool("project-workbench")'));
+  assert.match(source.notebook,/setRoute\(name\);\s+view\(name\);/);
   assert.match(source.notebook,/target\[0\] === "project-workbench"/);
   assert.match(source.notebook,/window\.ColorLensProjectWorkbench\?\.open/);
   assert.match(source.preferences,/project-workbench/);

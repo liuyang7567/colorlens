@@ -30,6 +30,276 @@
   }
   var escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
+  // engine/src/instrument.mjs
+  function parseCsv(raw, requiredColumns = ["sample_id", "role", "od"], delimiter = ",") {
+    check(typeof raw === "string" && raw.trim() && new TextEncoder().encode(raw).length <= 2e6, "\u8BF7\u63D0\u4F9B 2 MB \u4EE5\u5185\u7684 CSV\u3002");
+    const records = [];
+    let row = [], field2 = "", quoted2 = false, closed = false;
+    const source = raw.replace(/^\uFEFF/, "");
+    for (let index = 0; index < source.length; index++) {
+      const character = source[index];
+      if (quoted2) {
+        if (character === '"' && source[index + 1] === '"') {
+          field2 += '"';
+          index++;
+        } else if (character === '"') {
+          quoted2 = false;
+          closed = true;
+        } else field2 += character;
+      } else if (character === '"') {
+        check(!field2 && !closed, "CSV \u5F15\u53F7\u4F4D\u7F6E\u9519\u8BEF\u3002");
+        quoted2 = true;
+      } else if (character === delimiter || character === "\n" || character === "\r") {
+        row.push(field2);
+        field2 = "";
+        closed = false;
+        if (character !== delimiter) {
+          if (character === "\r" && source[index + 1] === "\n") index++;
+          if (row.some((value) => value.trim())) records.push(row);
+          row = [];
+        }
+      } else {
+        check(!closed, "CSV \u5F15\u53F7\u540E\u6709\u591A\u4F59\u5B57\u7B26\u3002");
+        field2 += character;
+      }
+      check(records.length <= 2049, "\u6700\u591A\u652F\u6301 2048 \u6761\u8BFB\u6570\u3002");
+    }
+    check(!quoted2, "CSV \u5F15\u53F7\u672A\u95ED\u5408\u3002");
+    row.push(field2);
+    if (row.some((value) => value.trim())) records.push(row);
+    const header = records.shift() || [];
+    check(requiredColumns.every((key) => header.includes(key)) && new Set(header).size === header.length, "CSV \u81F3\u5C11\u9700\u8981 " + requiredColumns.join("\u3001") + " \u5217\uFF0C\u5217\u540D\u4E0D\u80FD\u91CD\u590D\u3002");
+    check(records.length > 0 && records.length <= 2048, "\u8BFB\u6570\u6761\u6570\u9700\u4E3A 1\u20132048\u3002");
+    return records.map((record, index) => {
+      check(record.length === header.length, `CSV \u7B2C ${index + 2} \u884C\u5217\u6570\u4E0D\u5339\u914D\u3002`);
+      return Object.fromEntries(header.map((key, position) => [key, record[position]]));
+    });
+  }
+
+  // engine/src/instrument-input.mjs
+  var odColumns = ["sample_id", "role", "od"];
+  function decode(raw, required, delimiter) {
+    const header = typeof raw === "string" ? raw.split(/\r?\n/, 1)[0] : "";
+    const tab = (header.match(/\t/g) || []).length > (header.match(/,/g) || []).length;
+    const separator = delimiter ?? (tab ? "	" : ",");
+    const records = parseCsv(raw, [], separator);
+    const names = Object.keys(records[0]), keys = names.map((key) => key.trim());
+    check(
+      required.every((k) => keys.includes(k)) && new Set(keys).size === keys.length,
+      "CSV \u81F3\u5C11\u9700\u8981 " + required.join("\u3001") + " \u5217\uFF0C\u5217\u540D\u4E0D\u80FD\u91CD\u590D\u3002"
+    );
+    const trimmed = keys.some((key, i) => key !== names[i]);
+    const rows2 = trimmed ? records.map((row) => Object.fromEntries(keys.map((key, i) => [key, row[names[i]]]))) : records;
+    return { rows: rows2, keys, trimmed, separator };
+  }
+  function parseCsv2(raw, required = odColumns, delimiter) {
+    return decode(raw, required, delimiter).rows;
+  }
+
+  // engine/web/value-import.mjs
+  var MAX = 4 * 1024 * 1024;
+  function assert(condition, message) {
+    if (!condition) throw Error(message);
+  }
+  var column = (s) => [...s].reduce((x, c) => x * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  var elements = (xml, key) => Array.from(xml.getElementsByTagNameNS("*", key));
+  async function book(file) {
+    assert(file.size <= MAX, "\u8BF7\u9009\u62E9 4 MB \u4EE5\u5185\u7684\u5355\u677F\u5DE5\u4F5C\u7C3F\u3002");
+    const buf = await file.arrayBuffer(), bytes = new Uint8Array(buf), v = new DataView(buf), decoder = new TextDecoder("utf-8", { fatal: true });
+    const u162 = (n) => v.getUint16(n, true), u32 = (n) => v.getUint32(n, true);
+    let tail = bytes.length - 22;
+    while (tail >= 0 && u32(tail) !== 101010256) tail--;
+    assert(tail >= 0 && u162(tail + 10) <= 512, "\u65E0\u6CD5\u89E3\u6790\u6B64\u5DE5\u4F5C\u7C3F\uFF0C\u8BF7\u53E6\u5B58\u4E3A\u666E\u901A XLSX \u6216 CSV\u3002");
+    const directory = /* @__PURE__ */ new Map();
+    let pos = u32(tail + 16);
+    for (let j = 0; j < u162(tail + 10); j++) {
+      assert(u32(pos) === 33639248, "\u76EE\u5F55\u635F\u574F");
+      const len = u162(pos + 28), path = decoder.decode(bytes.slice(pos + 46, pos + 46 + len));
+      assert(!directory.has(path), "\u5DE5\u4F5C\u7C3F\u5B58\u5728\u91CD\u590D\u9879\u76EE\u3002");
+      directory.set(path, pos);
+      pos += 46 + len + u162(pos + 30) + u162(pos + 32);
+    }
+    async function xml(path) {
+      const k = directory.get(path);
+      assert(k != null, "\u627E\u4E0D\u5230\u5DE5\u4F5C\u8868\u6587\u4EF6\u3002");
+      const off = u32(k + 42), size = u32(k + 24), method = u162(k + 10), compressed = u32(k + 20);
+      assert(size <= MAX && compressed <= MAX && u32(off) === 67324752 && !(u162(k + 8) & 1) && [0, 8].includes(method), "\u4E0D\u652F\u6301\u5927\u8868\u6216\u52A0\u5BC6\u8868\u3002");
+      const begin = off + 30 + u162(off + 26) + u162(off + 28);
+      let data = bytes.slice(begin, begin + compressed);
+      if (method) {
+        const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+        data = new Uint8Array(size);
+        let n = 0;
+        for (; ; ) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (n + value.length > size) {
+            await reader.cancel();
+            throw Error("\u5DE5\u4F5C\u7C3F\u5927\u5C0F\u5F02\u5E38\u3002");
+          }
+          data.set(value, n);
+          n += value.length;
+        }
+        assert(n === size, "\u5DE5\u4F5C\u8868\u6570\u636E\u4E0D\u5B8C\u6574\u3002");
+      }
+      let crc3 = -1;
+      for (const b of data) {
+        crc3 ^= b;
+        for (let c = 0; c < 8; c++) crc3 = crc3 >>> 1 ^ (crc3 & 1 ? 3988292384 : 0);
+      }
+      assert(~crc3 >>> 0 === u32(k + 16), "\u5DE5\u4F5C\u8868\u6821\u9A8C\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u5BFC\u51FA\u3002");
+      const txt = decoder.decode(data);
+      assert(!/<!DOCTYPE|<!ENTITY/i.test(txt), "\u4E0D\u652F\u6301\u8BE5\u7C7B XML\u3002");
+      const doc = new DOMParser().parseFromString(txt, "application/xml");
+      assert(!doc.querySelector("parsererror"), "\u5DE5\u4F5C\u8868\u89E3\u6790\u5931\u8D25\u3002");
+      return doc;
+    }
+    const rel = elements(await xml("xl/_rels/workbook.xml.rels"), "Relationship");
+    const strings = directory.has("xl/sharedStrings.xml") ? elements(await xml("xl/sharedStrings.xml"), "si").map((x) => x.textContent.trim()) : [];
+    const sheets = elements(await xml("xl/workbook.xml"), "sheet").map((x) => {
+      const r = rel.find((y) => y.getAttribute("Id") === x.getAttribute("r:id"));
+      const target = r?.getAttribute("Target") || "";
+      return { name: x.getAttribute("name"), path: target.startsWith("/") ? target.slice(1) : "xl/" + target };
+    }).filter((s) => /^xl\/worksheets\/[\w.-]+\.xml$/.test(s.path));
+    assert(sheets.length, "\u6CA1\u6709\u666E\u901A\u5DE5\u4F5C\u8868\u3002");
+    return { sheets, async load(j) {
+      const data = await xml(sheets[j].path), rows2 = [];
+      assert(!elements(data, "mergeCell").length, "\u5DE5\u4F5C\u8868\u5305\u542B\u5408\u5E76\u5355\u5143\u683C\uFF0C\u8BF7\u5148\u62C6\u5206\u3002");
+      assert(!elements(data, "f").length, "\u672C\u8868\u5305\u542B\u516C\u5F0F\u3002\u4E3A\u907F\u514D\u8BEF\u8BFB\u7F13\u5B58\uFF0C\u8BF7\u590D\u5236\u539F\u59CB\u6570\u503C\u6216\u5BFC\u51FA\u7EAF\u503C\u8868\u3002");
+      for (const el of elements(data, "c")) {
+        const [, x, y] = /^([A-Z]+)(\d+)$/.exec(el.getAttribute("r")) || [];
+        assert(x && column(x) < 128 && y > 0 && y <= 2500, "\u8BF7\u88C1\u51FA\u5355\u677F\u6570\u636E\uFF0C\u4E0D\u8981\u5408\u5E76\u5355\u5143\u683C\u3002");
+        const raw = elements(el, "v")[0]?.textContent ?? "", kind = el.getAttribute("t");
+        assert(kind !== "e" && kind !== "b" && kind !== "d", "\u8868\u5185\u542B\u9519\u8BEF\u3001\u903B\u8F91\u503C\u6216\u65E5\u671F\uFF0C\u8BF7\u4EC5\u5BFC\u51FA\u8BFB\u6570\u3002");
+        if (kind === "s") assert(/^\d+$/.test(raw), "\u7F3A\u5C11\u5B57\u7B26\u4E32\u7D22\u5F15\u3002");
+        const val = kind === "s" ? strings[+raw] : kind === "inlineStr" ? el.textContent : raw;
+        assert(val != null, "\u6587\u5B57\u7D22\u5F15\u65E0\u6548\u3002");
+        const row = rows2[+y - 1] ??= [];
+        assert(!(column(x) in row), "\u91CD\u590D\u7684\u5355\u5143\u683C\u5750\u6807\u3002");
+        row[column(x)] = val.trim();
+      }
+      return Array.from(rows2, (r) => Array.from(r || [], (x) => x || ""));
+    } };
+  }
+  function sheetCsv(sheet) {
+    const rows2 = sheet.filter((r) => r.some((x) => x.trim() !== ""));
+    const width = rows2[0]?.length;
+    assert(width > 0 && width <= 128, "\u672A\u627E\u5230\u8868\u5934\u3002");
+    assert(rows2[0].every((x) => x.trim()), "\u8868\u5934\u4E0D\u80FD\u7559\u7A7A\u3002");
+    return rows2.map((row) => {
+      assert(row.length <= width, "\u5B58\u5728\u672A\u547D\u540D\u7684\u5217\uFF0C\u8BF7\u8865\u9F50\u8868\u5934\u3002");
+      return Array.from({ length: width }, (_, i) => {
+        const value = row[i] ?? "";
+        assert(!value.includes("	"), "\u5355\u5143\u683C\u542B\u5236\u8868\u7B26\uFF0C\u8BF7\u53E6\u5B58\u4E3A CSV \u518D\u8BD5\u3002");
+        return /[",\n\r]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value;
+      }).join(",");
+    }).join("\n");
+  }
+  function inspectValues(raw, method) {
+    const max2 = method === "OD" ? 2e6 : 2e5;
+    assert(new TextEncoder().encode(raw).length <= max2, "\u6240\u9009\u6570\u636E\u8FC7\u5927\uFF0C\u8BF7\u53EA\u4FDD\u7559\u672C\u6B21\u6D4B\u91CF\u3002");
+    const header = raw.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0].split(/[,\t]/).map((x) => x.trim().replace(/^"|"$/g, ""));
+    const keys = method === "qPCR" ? ["sample_id", "group", ...header.includes("ct_target") ? ["ct_target"] : header.includes("gene") ? ["gene", "ct"] : ["delta_ct"]] : ["sample_id", "role", "od", ...method === "ELISA" ? ["standard_concentration", "dilution"] : []];
+    const rows2 = parseCsv2(raw, keys);
+    assert(method === "OD" || rows2.length <= 512, "\u6B64\u65B9\u6CD5\u6700\u591A\u8BFB\u53D6 512 \u884C\uFF0C\u8BF7\u5206\u6279\u5BFC\u5165\u3002");
+    return rows2;
+  }
+  var inProgress = false;
+  async function previewValues(file, method, apply) {
+    if (inProgress || !file) return;
+    const note = () => window.ColorLensNotebook.getEntry();
+    const target = note(), hash = location.hash, assay = state.assayId;
+    const field2 = document.getElementById({ OD: "instrument", ELISA: "elisa", qPCR: "qpcr" }[method] + "-csv");
+    const previous = field2.value;
+    const current = () => location.hash === hash && target === note() && document.documentElement.dataset.workspaceView === "analysis" && state.path === "instrument" && state.assayId === assay && !state.busy && field2.value === previous && (method === "qPCR" ? state.assayId === "qpcr" : method === "ELISA" === Boolean(window.ColorLensElisa?.active()));
+    const dlg = document.createElement("dialog");
+    dlg.className = "value-import";
+    dlg.setAttribute("aria-labelledby", "value-import-title");
+    dlg.innerHTML = '<header><h2 id="value-import-title">\u6838\u5BF9\u4EEA\u5668\u8868\u683C</h2><button type="button" class="flow-close" aria-label="\u53D6\u6D88\u5BFC\u5165">\xD7</button></header><p class="value-owner"></p><label>\u5DE5\u4F5C\u8868<select id="value-sheet" disabled></select></label><p id="value-status" role="status">\u6B63\u5728\u8BFB\u53D6\u2026</p><div class="value-table"></div><p>\u786E\u8BA4\u540E\u5C06\u66FF\u6362\u5F53\u524D\u65B9\u6CD5\u7684\u8F93\u5165\uFF0C\u8BA1\u7B97\u7ED3\u679C\u9700\u8981\u91CD\u65B0\u6838\u5BF9\u3002\u5F52\u6863\u4FDD\u7559\u6240\u9009\u8868\u7684\u503C\uFF0C\u8BF7\u53E6\u5B58\u539F\u6587\u4EF6\u3002</p><footer><label><input type="checkbox" id="value-simulated" checked> \u6A21\u62DF\u6570\u636E</label><button id="value-apply" type="button" class="button primary" disabled>\u786E\u8BA4\u586B\u5165</button></footer>';
+    const find = (s) => dlg.querySelector(s);
+    const sheet = find("select"), status = find("#value-status"), confirm = find("#value-apply"), area = find(".value-table");
+    find(".value-owner").textContent = [target ? target.data.title + " \xB7 " + target.id.slice(0, 8) : "\u72EC\u7ACB\u5206\u6790", method, file.name].join("  /  ");
+    let serial = 0, raw = "", name = "";
+    const fail = (e) => {
+      status.textContent = e instanceof RangeError ? "\u6587\u4EF6\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u65B0\u5BFC\u51FA\u3002" : e.message;
+      status.dataset.error = "true";
+      confirm.disabled = true;
+    };
+    const xlsx = /\.xlsx$/i.test(file.name);
+    const close = () => {
+      serial++;
+      inProgress = false;
+      dlg.remove();
+    };
+    find(".flow-close").onclick = () => dlg.close();
+    dlg.addEventListener("close", close, { once: true });
+    document.body.append(dlg);
+    dlg.showModal();
+    inProgress = true;
+    async function preview(getText) {
+      const request2 = ++serial;
+      confirm.disabled = true;
+      area.replaceChildren();
+      status.dataset.error = "false";
+      status.textContent = "\u6B63\u5728\u8BFB\u53D6\u2026";
+      try {
+        const text2 = await getText();
+        if (!dlg.open || request2 !== serial) return;
+        const rows2 = inspectValues(text2, method), table3 = document.createElement("table");
+        for (const [i, values] of [Object.keys(rows2[0]), ...rows2.slice(0, 10).map(Object.values)].entries()) {
+          const tr = table3.insertRow();
+          for (const v of values) {
+            const cell = document.createElement(i ? "td" : "th");
+            cell.textContent = v;
+            tr.append(cell);
+          }
+        }
+        area.append(table3);
+        status.textContent = "\u5171 " + rows2.length + " \u884C\u8BFB\u6570\uFF0C\u9884\u89C8\u524D " + Math.min(10, rows2.length) + " \u884C\u3002\u8BF7\u6838\u5BF9\u6837\u672C\u3001\u5355\u4F4D\u548C\u65B9\u6CD5\u3002";
+        raw = text2;
+        name = xlsx ? file.name.slice(0, -5) + "-" + sheet.selectedOptions[0].textContent + ".csv" : file.name;
+        confirm.disabled = false;
+      } catch (e) {
+        if (request2 === serial) fail(e);
+      }
+    }
+    confirm.onclick = () => {
+      if (!current()) {
+        fail(Error("\u5B9E\u9A8C\u6216\u65B9\u6CD5\u5DF2\u53D8\u66F4\uFF0C\u539F\u8F93\u5165\u5DF2\u4FDD\u7559\u3002\u8BF7\u91CD\u65B0\u5BFC\u5165\u3002"));
+        return;
+      }
+      try {
+        apply(raw, name, find("#value-simulated").checked);
+        dlg.close();
+      } catch (e) {
+        fail(e);
+      }
+    };
+    try {
+      if (xlsx) {
+        const data = await book(file);
+        if (!dlg.open) return;
+        for (const [i, s] of data.sheets.entries()) sheet.add(new Option(s.name, String(i)));
+        sheet.disabled = false;
+        sheet.onchange = () => preview(async () => sheetCsv(await data.load(Number(sheet.value))));
+        await sheet.onchange();
+      } else {
+        assert(file.size <= 2e6, "\u8868\u683C\u6587\u4EF6\u4E0D\u80FD\u8D85\u8FC7 2 MB\u3002");
+        sheet.add(new Option("\u6587\u672C\u8868\u683C", "0"));
+        await preview(async () => {
+          const bytes = await file.arrayBuffer();
+          try {
+            return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          } catch {
+            return new TextDecoder("gb18030", { fatal: true }).decode(bytes);
+          }
+        });
+      }
+    } catch (e) {
+      if (dlg.open) fail(e);
+    }
+  }
+
   // engine/web/transport.mjs
   async function request(path, payload, options = {}) {
     let response;
@@ -1729,8 +1999,8 @@
         const outerEnd = outer[outerIndex + 1], innerEnd = inner[innerIndex + 1];
         const right = Math.min(frame.w, Math.floor(Math.min(outerEnd, innerEnd) - frame.x - 0.5) + 1);
         if (left < right) {
-          for (let column = left; column < right; column++) {
-            const pixel = row * frame.w + column;
+          for (let column2 = left; column2 < right; column2++) {
+            const pixel = row * frame.w + column2;
             if (!mask[pixel]) {
               mask[pixel] = 1;
               count++;
@@ -1844,9 +2114,9 @@
         if (mask && !mask[position]) continue;
         distances[sampleIndex] = Math.hypot(labs[0][sampleIndex] - lab[0], labs[1][sampleIndex] - lab[1], labs[2][sampleIndex] - lab[2]);
         sampleIndex++;
-        const column = position % sampleWidth, row = Math.floor(position / sampleWidth);
-        const leftPixel = column && (!mask || mask[position - 1]) ? position - 1 : position;
-        const rightPixel = column < sampleWidth - 1 && (!mask || mask[position + 1]) ? position + 1 : position;
+        const column2 = position % sampleWidth, row = Math.floor(position / sampleWidth);
+        const leftPixel = column2 && (!mask || mask[position - 1]) ? position - 1 : position;
+        const rightPixel = column2 < sampleWidth - 1 && (!mask || mask[position + 1]) ? position + 1 : position;
         const upperPixel = row && (!mask || mask[position - sampleWidth]) ? position - sampleWidth : position;
         const lowerPixel = row < sampleHeight - 1 && (!mask || mask[position + sampleWidth]) ? position + sampleWidth : position;
         const laplace = gray[leftPixel] + gray[rightPixel] + gray[upperPixel] + gray[lowerPixel] - 4 * gray[position];
@@ -2222,57 +2492,6 @@
     check(measured.size > 0, "\u81F3\u5C11\u542F\u7528\u4E00\u4E2A\u5E26\u9009\u533A\u7684\u6837\u672C\u540E\u624D\u80FD\u5206\u6790\u3002");
     check(measured.has(controlId), "\u8BF7\u5728\u53C2\u4E0E\u6D4B\u91CF\u7684\u6837\u672C\u4E2D\u8BBE\u5B9A\u5BF9\u7167\u533A\u57DF\u3002");
     return { samples, measuredRois: rois.filter((roi) => measured.has(roi.id)) };
-  }
-
-  // engine/src/instrument.mjs
-  function detectDelimiter(raw) {
-    const header = String(raw).replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] || "";
-    return (header.match(/\t/g) || []).length > (header.match(/,/g) || []).length ? "	" : ",";
-  }
-  function parseCsv(raw, requiredColumns = ["sample_id", "role", "od"], delimiter = null) {
-    check(typeof raw === "string" && raw.trim() && new TextEncoder().encode(raw).length <= 2e6, "\u8BF7\u63D0\u4F9B 2 MB \u4EE5\u5185\u7684 CSV\u3002");
-    const records = [];
-    let row = [], field2 = "", quoted2 = false, closed = false;
-    const source = raw.replace(/^\uFEFF/, "");
-    const separator = delimiter ?? detectDelimiter(source);
-    for (let index = 0; index < source.length; index++) {
-      const character = source[index];
-      if (quoted2) {
-        if (character === '"' && source[index + 1] === '"') {
-          field2 += '"';
-          index++;
-        } else if (character === '"') {
-          quoted2 = false;
-          closed = true;
-        } else field2 += character;
-      } else if (character === '"') {
-        check(!field2 && !closed, "CSV \u5F15\u53F7\u4F4D\u7F6E\u9519\u8BEF\u3002");
-        quoted2 = true;
-      } else if (character === separator || character === "\n" || character === "\r") {
-        row.push(field2);
-        field2 = "";
-        closed = false;
-        if (character !== separator) {
-          if (character === "\r" && source[index + 1] === "\n") index++;
-          if (row.some((value) => value.trim())) records.push(row);
-          row = [];
-        }
-      } else {
-        check(!closed, "CSV \u5F15\u53F7\u540E\u6709\u591A\u4F59\u5B57\u7B26\u3002");
-        field2 += character;
-      }
-      check(records.length <= 2049, "\u6700\u591A\u652F\u6301 2048 \u6761\u8BFB\u6570\u3002");
-    }
-    check(!quoted2, "CSV \u5F15\u53F7\u672A\u95ED\u5408\u3002");
-    row.push(field2);
-    if (row.some((value) => value.trim())) records.push(row);
-    const header = (records.shift() || []).map((value) => value.trim());
-    check(requiredColumns.every((key) => header.includes(key)) && new Set(header).size === header.length, "CSV \u81F3\u5C11\u9700\u8981 " + requiredColumns.join("\u3001") + " \u5217\uFF0C\u5217\u540D\u4E0D\u80FD\u91CD\u590D\u3002");
-    check(records.length > 0 && records.length <= 2048, "\u8BFB\u6570\u6761\u6570\u9700\u4E3A 1\u20132048\u3002");
-    return records.map((record, index) => {
-      check(record.length === header.length, `CSV \u7B2C ${index + 2} \u884C\u5217\u6570\u4E0D\u5339\u914D\u3002`);
-      return Object.fromEntries(header.map((key, position) => [key, record[position]]));
-    });
   }
 
   // engine/web/motion.mjs
@@ -2711,7 +2930,7 @@
     panel.id = "qpcr-workspace";
     panel.className = "panel qpcr-workspace";
     panel.hidden = true;
-    panel.innerHTML = `<div class="panel-header"><div><span class="eyebrow">QPCR / RT-QPCR</span><h2>\u4ECE Ct / \u0394Ct \u5230\u53EF\u8FFD\u6EAF\u7684\u8868\u8FBE\u91CF\u7ED3\u679C</h2></div></div><p class="cloud-warning">\u5FEB\u6377\u4E0E\u6279\u91CF\u4E24\u79CD\u5165\u53E3\u4F7F\u7528\u540C\u4E00\u8BA1\u7B97\u5185\u6838\u3002\u0394Ct\uFF1D\u76EE\u6807 Ct\u2212\u5185\u53C2 Ct\u3002\u76F8\u5BF9\u8868\u8FBE\u500D\u6570\u4E0D\u662F\u7EDD\u5BF9\u62F7\u8D1D\u6570\uFF1B\u6807\u51C6\u66F2\u7EBF\u6CD5\u5FC5\u987B\u63D0\u4F9B\u5DF2\u77E5\u6807\u51C6\u54C1\uFF0CPfaffl \u5FC5\u987B\u63D0\u4F9B\u76EE\u6807\u548C\u5185\u53C2\u539F\u59CB Ct\u3002\u4E0D\u8FDB\u884C\u663E\u8457\u6027\u68C0\u9A8C\u3002</p><div class="qpcr-fields"><label>\u8F93\u5165\u7248\u672C<select id="qpcr-entrymode"><option value="quick">\u5FEB\u6377\u8BA1\u7B97 \xB7 \u5C11\u91CF\u6837\u672C</option><option value="batch">\u6279\u91CF\u5206\u6790 \xB7 CSV / Excel \u7C98\u8D34\u8868\u683C</option></select></label><label>\u8BA1\u7B97\u65B9\u6CD5<select id="qpcr-method">${Object.entries(qpcrMethods).map(([key, label]) => `<option value="${key}"${key === "ddct" ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>\u8F93\u5165\u6570\u503C\u7C7B\u578B<select id="qpcr-input-type"><option value="dct">\u5DF2\u6709 \u0394Ct</option><option value="ct">\u539F\u59CB Ct\uFF08\u81EA\u52A8\u8BA1\u7B97 \u0394Ct\uFF09</option></select></label><label>\u76EE\u6807\u57FA\u56E0\uFF08\u6279\u91CF target \u5217\u53EF\u8986\u76D6\uFF09<input id="qpcr-target-gene" maxlength="80" placeholder="\u4F8B\u5982 IL6"></label><label id="qpcr-reference-label">\u5185\u53C2\u57FA\u56E0<input id="qpcr-reference-gene" maxlength="80" placeholder="\u4F8B\u5982 GAPDH\uFF1B\u9700\u6309\u5B9E\u9A8C\u9A8C\u8BC1\u7A33\u5B9A\u6027"></label><label id="qpcr-control-label">\u5BF9\u7167\u7EC4\u540D\u79F0<input id="qpcr-control-group" maxlength="80" value="\u5BF9\u7167\u7EC4"></label><label id="qpcr-treated-label">\u5FEB\u6377\u7248\u5904\u7406\u7EC4\u540D\u79F0<input id="qpcr-treated-group" maxlength="80" value="\u5904\u7406\u7EC4"></label><label id="qpcr-calibration-label">\u5BF9\u7167\u6821\u51C6\u65B9\u5F0F<select id="qpcr-calibration"><option value="group">\u6BCF\u4E2A\u76EE\u6807\u57FA\u56E0\u7684\u5BF9\u7167\u6837\u672C\u5747\u503C</option><option value="paired">\u914D\u5BF9\uFF1A\u6279\u91CF\u7528 pair_id\uFF0C\u5FEB\u6377\u6309\u884C\u4E00\u4E00\u5BF9\u5E94</option></select></label><label>\u91CD\u590D\u7C7B\u578B\u58F0\u660E<select id="qpcr-replicate-kind"><option value="unknown">\u672A\u786E\u8BA4 \xB7 \u4E0D\u79F0\u4E3A\u751F\u7269\u5B66 n</option><option value="biological">\u6BCF\u4E2A\u6837\u672C ID \u662F\u72EC\u7ACB\u751F\u7269\u6837\u672C</option><option value="technical">\u4EC5\u6280\u672F\u91CD\u590D \xB7 \u4E0D\u80FD\u7B97\u751F\u7269\u5B66 n</option></select></label><label id="qpcr-target-efficiency-label">\u76EE\u6807\u6269\u589E\u6548\u7387 %\uFF08100 \u8868\u793A\u6BCF\u8F6E\u7FFB\u500D\uFF09<input id="qpcr-target-efficiency" type="number" value="100" min="0.000001" max="200" step="any"></label><label id="qpcr-reference-efficiency-label">\u5185\u53C2\u6269\u589E\u6548\u7387 %<input id="qpcr-reference-efficiency" type="number" value="100" min="0.000001" max="200" step="any"></label></div><p id="qpcr-method-help" class="cloud-status"></p><div id="qpcr-quick" class="qpcr-quick"><label>\u6837\u672C / \u5904\u7406\u7EC4\u6570\u503C<textarea id="qpcr-quick-samples" rows="4" maxlength="12000" placeholder="\u6BCF\u884C\u4E00\u4E2A\u5DF2\u5408\u5E76\u6280\u672F\u91CD\u590D\u7684\u72EC\u7ACB\u6837\u672C \u0394Ct\uFF0C\u4F8B\u5982 4"></textarea></label><label id="qpcr-quick-controls-label">\u5BF9\u7167\u7EC4\u6570\u503C\uFF08\u53EA\u77E5\u9053\u5747\u503C\u5C31\u53EA\u586B\u4E00\u884C\uFF09<textarea id="qpcr-quick-controls" rows="4" maxlength="12000" placeholder="\u4F8B\u5982 6"></textarea></label><p>\u0394Ct \u53EF\u7528\u6362\u884C\u6216\u9017\u53F7\u5206\u9694\uFF1B\u539F\u59CB Ct \u6A21\u5F0F\u6BCF\u884C\u586B\u201C\u76EE\u6807Ct,\u5185\u53C2Ct\u201D\u3002\u5FEB\u6377\u7248\u6BCF\u884C\u4F1A\u751F\u6210\u4E00\u4E2A\u6837\u672C ID\uFF0C\u4E0D\u628A\u540C\u4E00\u884C\u5F53\u4F5C\u591A\u4E2A\u91CD\u590D\u3002\u9700\u8981\u540C\u4E00\u6837\u672C\u591A\u4E2A\u6280\u672F\u5B54\u65F6\u8BF7\u7528\u6279\u91CF\u7248\u3002</p></div><div id="qpcr-batch" hidden><div class="cloud-actions"><button id="qpcr-import" type="button" class="button secondary" data-optic="import">\u5BFC\u5165 CSV / TSV</button><span id="qpcr-filename">\u4E5F\u53EF\u76F4\u63A5\u7C98\u8D34\u5E26\u8868\u5934\u7684 Excel \u8868\u683C</span></div><label>\u6279\u91CF\u6570\u636E<textarea id="qpcr-csv" rows="9" maxlength="200000" spellcheck="false"></textarea></label><p id="qpcr-csv-help" class="cloud-status"></p><p>\u6BCF\u884C\u4E00\u6761\u8F93\u5165\uFF1B\u76F8\u540C target + sample_id \u7684\u591A\u884C\u5408\u5E76\u4E3A\u6280\u672F\u91CD\u590D\u3002\u4E0D\u540C\u72EC\u7ACB\u6837\u672C\u5FC5\u987B\u7528\u4E0D\u540C ID\uFF1Btarget \u53EF\u7701\u7565\uFF0Cpair_id \u4EC5\u5728\u914D\u5BF9\u65F6\u5FC5\u586B\u3002\u6700\u591A 512 \u884C\uFF0C\u4E0D\u81EA\u52A8\u5220\u9664\u5F02\u5E38\u6216\u672A\u6269\u589E\u6570\u636E\u3002</p></div><section id="qpcr-standards" hidden><h3>\u672C\u6279\u6B21\u5DF2\u77E5\u6807\u51C6\u54C1\uFF08\u4E0D\u53EF\u53EA\u586B \u0394Ct\uFF09</h3><label>\u6807\u51C6\u54C1\u8868\u683C<textarea id="qpcr-standards-csv" rows="5" maxlength="100000" placeholder="quantity,ct&#10;1,40&#10;10,36.6780719051&#10;100,33.3561438102"></textarea></label><label>\u6807\u51C6\u54C1\u6570\u91CF\u5355\u4F4D<input id="qpcr-quantity-unit" maxlength="40" placeholder="\u4F8B\u5982 copies/\u53CD\u5E94 \u6216 ng/\u53CD\u5E94\uFF0C\u5FC5\u987B\u4E0E\u6807\u51C6\u54C1\u4E00\u81F4"></label><p>\u81F3\u5C11 3 \u4E2A\u4E0D\u540C\u6B63\u6570\u91CF\u3002\u53EF\u52A0 target \u5217\uFF0C\u4E3A\u6BCF\u4E2A\u76EE\u6807\u57FA\u56E0\u5206\u522B\u63D0\u4F9B\u6807\u51C6\u3002\u5404\u6570\u91CF\u6280\u672F\u5B54\u5148\u5E73\u5747 Ct\uFF0C\u518D\u6309\u6D53\u5EA6\u7B49\u6743\u62DF\u5408\uFF1B\u8FD9\u4E0D\u4EE3\u8868\u5DF2\u9A8C\u8BC1\u5B9A\u91CF\u8303\u56F4\u3002\u672A\u81EA\u52A8\u6821\u6B63\u63D0\u53D6\u3001\u9006\u8F6C\u5F55\u6216\u7A00\u91CA\u3002</p></section><label class="cloud-consent"><input id="qpcr-assumptions" type="checkbox">\u6211\u786E\u8BA4\u8F93\u5165\u7C7B\u578B\u4E0E \u0394Ct \u5B9A\u4E49\uFF0C\u7406\u89E3\u6240\u9009\u65B9\u6CD5\u7684\u6548\u7387\u3001\u5185\u53C2\u3001\u5BF9\u7167/\u6807\u51C6\u54C1\u524D\u63D0\uFF1B\u8F6F\u4EF6\u65E0\u6CD5\u4EE3\u66FF\u539F\u59CB\u66F2\u7EBF\u4E0E\u5B9E\u9A8C\u6709\u6548\u6027\u68C0\u67E5\u3002</label><label class="cloud-consent"><input id="qpcr-simulated" type="checkbox">\u8FD9\u662F\u6A21\u62DF / \u6F14\u793A\u6570\u636E</label><div class="cloud-actions"><button id="qpcr-calculate" class="button primary" data-optic="graph">\u8BA1\u7B97\u8868\u8FBE\u91CF</button><button id="qpcr-save" class="button secondary" data-optic="write">\u4FDD\u5B58 qPCR \u5206\u6790\u5FEB\u7167</button><button id="qpcr-demo" class="button secondary">\u8F7D\u5165\u660E\u786E\u6807\u8BB0\u7684\u6A21\u62DF\u6570\u636E</button><button id="qpcr-clear" class="button secondary">\u6E05\u7A7A\u8F93\u5165\uFF0C\u5F00\u59CB\u65B0\u6570\u636E</button></div><p id="qpcr-status" class="cloud-status" role="status" aria-live="polite"></p><div id="qpcr-result" aria-live="polite"></div><input id="qpcr-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden>`;
+    panel.innerHTML = `<div class="panel-header"><div><span class="eyebrow">QPCR / RT-QPCR</span><h2>\u4ECE Ct / \u0394Ct \u5230\u53EF\u8FFD\u6EAF\u7684\u8868\u8FBE\u91CF\u7ED3\u679C</h2></div></div><p class="cloud-warning">\u5FEB\u6377\u4E0E\u6279\u91CF\u4E24\u79CD\u5165\u53E3\u4F7F\u7528\u540C\u4E00\u8BA1\u7B97\u5185\u6838\u3002\u0394Ct\uFF1D\u76EE\u6807 Ct\u2212\u5185\u53C2 Ct\u3002\u76F8\u5BF9\u8868\u8FBE\u500D\u6570\u4E0D\u662F\u7EDD\u5BF9\u62F7\u8D1D\u6570\uFF1B\u6807\u51C6\u66F2\u7EBF\u6CD5\u5FC5\u987B\u63D0\u4F9B\u5DF2\u77E5\u6807\u51C6\u54C1\uFF0CPfaffl \u5FC5\u987B\u63D0\u4F9B\u76EE\u6807\u548C\u5185\u53C2\u539F\u59CB Ct\u3002\u4E0D\u8FDB\u884C\u663E\u8457\u6027\u68C0\u9A8C\u3002</p><div class="qpcr-fields"><label>\u8F93\u5165\u7248\u672C<select id="qpcr-entrymode"><option value="quick">\u5FEB\u6377\u8BA1\u7B97 \xB7 \u5C11\u91CF\u6837\u672C</option><option value="batch">\u6279\u91CF\u5206\u6790 \xB7 CSV / Excel \u7C98\u8D34\u8868\u683C</option></select></label><label>\u8BA1\u7B97\u65B9\u6CD5<select id="qpcr-method">${Object.entries(qpcrMethods).map(([key, label]) => `<option value="${key}"${key === "ddct" ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>\u8F93\u5165\u6570\u503C\u7C7B\u578B<select id="qpcr-input-type"><option value="dct">\u5DF2\u6709 \u0394Ct</option><option value="ct">\u539F\u59CB Ct\uFF08\u81EA\u52A8\u8BA1\u7B97 \u0394Ct\uFF09</option></select></label><label>\u76EE\u6807\u57FA\u56E0\uFF08\u6279\u91CF target \u5217\u53EF\u8986\u76D6\uFF09<input id="qpcr-target-gene" maxlength="80" placeholder="\u4F8B\u5982 IL6"></label><label id="qpcr-reference-label">\u5185\u53C2\u57FA\u56E0<input id="qpcr-reference-gene" maxlength="80" placeholder="\u4F8B\u5982 GAPDH\uFF1B\u9700\u6309\u5B9E\u9A8C\u9A8C\u8BC1\u7A33\u5B9A\u6027"></label><label id="qpcr-control-label">\u5BF9\u7167\u7EC4\u540D\u79F0<input id="qpcr-control-group" maxlength="80" value="\u5BF9\u7167\u7EC4"></label><label id="qpcr-treated-label">\u5FEB\u6377\u7248\u5904\u7406\u7EC4\u540D\u79F0<input id="qpcr-treated-group" maxlength="80" value="\u5904\u7406\u7EC4"></label><label id="qpcr-calibration-label">\u5BF9\u7167\u6821\u51C6\u65B9\u5F0F<select id="qpcr-calibration"><option value="group">\u6BCF\u4E2A\u76EE\u6807\u57FA\u56E0\u7684\u5BF9\u7167\u6837\u672C\u5747\u503C</option><option value="paired">\u914D\u5BF9\uFF1A\u6279\u91CF\u7528 pair_id\uFF0C\u5FEB\u6377\u6309\u884C\u4E00\u4E00\u5BF9\u5E94</option></select></label><label>\u91CD\u590D\u7C7B\u578B\u58F0\u660E<select id="qpcr-replicate-kind"><option value="unknown">\u672A\u786E\u8BA4 \xB7 \u4E0D\u79F0\u4E3A\u751F\u7269\u5B66 n</option><option value="biological">\u6BCF\u4E2A\u6837\u672C ID \u662F\u72EC\u7ACB\u751F\u7269\u6837\u672C</option><option value="technical">\u4EC5\u6280\u672F\u91CD\u590D \xB7 \u4E0D\u80FD\u7B97\u751F\u7269\u5B66 n</option></select></label><label id="qpcr-target-efficiency-label">\u76EE\u6807\u6269\u589E\u6548\u7387 %\uFF08100 \u8868\u793A\u6BCF\u8F6E\u7FFB\u500D\uFF09<input id="qpcr-target-efficiency" type="number" value="100" min="0.000001" max="200" step="any"></label><label id="qpcr-reference-efficiency-label">\u5185\u53C2\u6269\u589E\u6548\u7387 %<input id="qpcr-reference-efficiency" type="number" value="100" min="0.000001" max="200" step="any"></label></div><p id="qpcr-method-help" class="cloud-status"></p><div id="qpcr-quick" class="qpcr-quick"><label>\u6837\u672C / \u5904\u7406\u7EC4\u6570\u503C<textarea id="qpcr-quick-samples" rows="4" maxlength="12000" placeholder="\u6BCF\u884C\u4E00\u4E2A\u5DF2\u5408\u5E76\u6280\u672F\u91CD\u590D\u7684\u72EC\u7ACB\u6837\u672C \u0394Ct\uFF0C\u4F8B\u5982 4"></textarea></label><label id="qpcr-quick-controls-label">\u5BF9\u7167\u7EC4\u6570\u503C\uFF08\u53EA\u77E5\u9053\u5747\u503C\u5C31\u53EA\u586B\u4E00\u884C\uFF09<textarea id="qpcr-quick-controls" rows="4" maxlength="12000" placeholder="\u4F8B\u5982 6"></textarea></label><p>\u0394Ct \u53EF\u7528\u6362\u884C\u6216\u9017\u53F7\u5206\u9694\uFF1B\u539F\u59CB Ct \u6A21\u5F0F\u6BCF\u884C\u586B\u201C\u76EE\u6807Ct,\u5185\u53C2Ct\u201D\u3002\u5FEB\u6377\u7248\u6BCF\u884C\u4F1A\u751F\u6210\u4E00\u4E2A\u6837\u672C ID\uFF0C\u4E0D\u628A\u540C\u4E00\u884C\u5F53\u4F5C\u591A\u4E2A\u91CD\u590D\u3002\u9700\u8981\u540C\u4E00\u6837\u672C\u591A\u4E2A\u6280\u672F\u5B54\u65F6\u8BF7\u7528\u6279\u91CF\u7248\u3002</p></div><div id="qpcr-batch" hidden><div class="cloud-actions"><button id="qpcr-import" type="button" class="button secondary" data-optic="import">\u5BFC\u5165\u8868\u683C</button><span id="qpcr-filename">\u4E5F\u53EF\u76F4\u63A5\u7C98\u8D34\u5E26\u8868\u5934\u7684 Excel \u8868\u683C</span></div><label>\u6279\u91CF\u6570\u636E<textarea id="qpcr-csv" rows="9" maxlength="200000" spellcheck="false"></textarea></label><p id="qpcr-csv-help" class="cloud-status"></p><p>\u6BCF\u884C\u4E00\u6761\u8F93\u5165\uFF1B\u76F8\u540C target + sample_id \u7684\u591A\u884C\u5408\u5E76\u4E3A\u6280\u672F\u91CD\u590D\u3002\u4E0D\u540C\u72EC\u7ACB\u6837\u672C\u5FC5\u987B\u7528\u4E0D\u540C ID\uFF1Btarget \u53EF\u7701\u7565\uFF0Cpair_id \u4EC5\u5728\u914D\u5BF9\u65F6\u5FC5\u586B\u3002\u6700\u591A 512 \u884C\uFF0C\u4E0D\u81EA\u52A8\u5220\u9664\u5F02\u5E38\u6216\u672A\u6269\u589E\u6570\u636E\u3002</p></div><section id="qpcr-standards" hidden><h3>\u672C\u6279\u6B21\u5DF2\u77E5\u6807\u51C6\u54C1\uFF08\u4E0D\u53EF\u53EA\u586B \u0394Ct\uFF09</h3><label>\u6807\u51C6\u54C1\u8868\u683C<textarea id="qpcr-standards-csv" rows="5" maxlength="100000" placeholder="quantity,ct&#10;1,40&#10;10,36.6780719051&#10;100,33.3561438102"></textarea></label><label>\u6807\u51C6\u54C1\u6570\u91CF\u5355\u4F4D<input id="qpcr-quantity-unit" maxlength="40" placeholder="\u4F8B\u5982 copies/\u53CD\u5E94 \u6216 ng/\u53CD\u5E94\uFF0C\u5FC5\u987B\u4E0E\u6807\u51C6\u54C1\u4E00\u81F4"></label><p>\u81F3\u5C11 3 \u4E2A\u4E0D\u540C\u6B63\u6570\u91CF\u3002\u53EF\u52A0 target \u5217\uFF0C\u4E3A\u6BCF\u4E2A\u76EE\u6807\u57FA\u56E0\u5206\u522B\u63D0\u4F9B\u6807\u51C6\u3002\u5404\u6570\u91CF\u6280\u672F\u5B54\u5148\u5E73\u5747 Ct\uFF0C\u518D\u6309\u6D53\u5EA6\u7B49\u6743\u62DF\u5408\uFF1B\u8FD9\u4E0D\u4EE3\u8868\u5DF2\u9A8C\u8BC1\u5B9A\u91CF\u8303\u56F4\u3002\u672A\u81EA\u52A8\u6821\u6B63\u63D0\u53D6\u3001\u9006\u8F6C\u5F55\u6216\u7A00\u91CA\u3002</p></section><label class="cloud-consent"><input id="qpcr-assumptions" type="checkbox">\u6211\u786E\u8BA4\u8F93\u5165\u7C7B\u578B\u4E0E \u0394Ct \u5B9A\u4E49\uFF0C\u7406\u89E3\u6240\u9009\u65B9\u6CD5\u7684\u6548\u7387\u3001\u5185\u53C2\u3001\u5BF9\u7167/\u6807\u51C6\u54C1\u524D\u63D0\uFF1B\u8F6F\u4EF6\u65E0\u6CD5\u4EE3\u66FF\u539F\u59CB\u66F2\u7EBF\u4E0E\u5B9E\u9A8C\u6709\u6548\u6027\u68C0\u67E5\u3002</label><label class="cloud-consent"><input id="qpcr-simulated" type="checkbox">\u8FD9\u662F\u6A21\u62DF / \u6F14\u793A\u6570\u636E</label><div class="cloud-actions"><button id="qpcr-calculate" class="button primary" data-optic="graph">\u8BA1\u7B97\u8868\u8FBE\u91CF</button><button id="qpcr-save" class="button secondary" data-optic="write">\u4FDD\u5B58 qPCR \u5206\u6790\u5FEB\u7167</button><button id="qpcr-demo" class="button secondary">\u8F7D\u5165\u660E\u786E\u6807\u8BB0\u7684\u6A21\u62DF\u6570\u636E</button><button id="qpcr-clear" class="button secondary">\u6E05\u7A7A\u8F93\u5165\uFF0C\u5F00\u59CB\u65B0\u6570\u636E</button></div><p id="qpcr-status" class="cloud-status" role="status" aria-live="polite"></p><div id="qpcr-result" aria-live="polite"></div><input id="qpcr-file" type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden>`;
     document.getElementById("instrument-workspace").after(panel);
     const multiOption = document.createElement("option");
     multiOption.value = "multi_ct";
@@ -2907,22 +3126,8 @@
     element("import").onclick = () => element("file").click();
     element("file").onchange = async () => {
       const file = element("file").files[0];
-      if (!file) return;
-      try {
-        if (file.size > 2e6) throw new Error("CSV / TSV \u8BF7\u9009\u62E9 2 MB \u4EE5\u5185\u6587\u4EF6\uFF0C\u5E76\u63A7\u5236\u5728 512 \u884C\u4EE5\u5185\u3002");
-        const bytes = await file.arrayBuffer();
-        let raw;
-        try {
-          raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-        } catch {
-          raw = new TextDecoder("gb18030", { fatal: true }).decode(bytes);
-        }
-        loadCsv(raw, file.name, simulatedLocked || element("simulated").checked);
-      } catch (error) {
-        element("status").textContent = error.message;
-      } finally {
-        element("file").value = "";
-      }
+      element("file").value = "";
+      if (file) await window.ColorLensCloud.previewValues(file, "qPCR", loadCsv);
     };
     element("demo").onclick = async () => {
       try {
@@ -3118,7 +3323,7 @@
     panel.id = "elisa-workspace";
     panel.className = "panel qpcr-workspace";
     panel.hidden = true;
-    panel.innerHTML = '<h2>ELISA \xB7 \u4ECE\u672C\u6279\u6B21\u6807\u51C6\u54C1\u8BA1\u7B97\u6D53\u5EA6</h2><p class="cloud-warning">4PL \u81F3\u5C11 6 \u4E2A\u4E0D\u540C\u6D53\u5EA6\uFF0C5PL \u81F3\u5C11 8 \u4E2A\uFF0C\u5176\u4E2D\u81F3\u591A\u4E00\u4E2A\u4E3A 0\u3002blank \u4E0D\u81EA\u52A8\u5F53\u4F5C\u96F6\u6807\u51C6\u3002\u53EA\u5728\u6807\u51C6\u533A\u95F4\u5185\u53CD\u7B97\uFF0C\u4E0D\u81EA\u52A8\u5916\u63A8\u6216\u628A\u7F3A\u5931\u7ED3\u679C\u586B\u4E3A 0\uFF1B\u4E0D\u662F\u8BD5\u5242\u76D2\u6709\u6548\u6027\u6216\u4E34\u5E8A\u5224\u5B9A\u3002</p><div class="qpcr-fields"><label>\u62DF\u5408\u6A21\u578B<select id="elisa-model"><option value="4pl">4PL \xB7 \u5BF9\u79F0\u66F2\u7EBF</option><option value="5pl">5PL \xB7 \u542B\u975E\u5BF9\u79F0\u53C2\u6570</option></select></label><label>\u54CD\u5E94\u65B9\u5411<select id="elisa-curve-direction"><option value="increasing">\u6D53\u5EA6\u589E\u52A0\uFF0COD \u5347\u9AD8</option><option value="decreasing">\u6D53\u5EA6\u589E\u52A0\uFF0COD \u964D\u4F4E</option></select></label><label>\u6807\u51C6\u54C1\u4E0E\u7ED3\u679C\u6D53\u5EA6\u5355\u4F4D<input id="elisa-unit" maxlength="40" placeholder="\u4F8B\u5982 pg/mL\uFF0C\u5FC5\u987B\u4E0E\u6807\u51C6\u54C1\u4E00\u81F4"></label><label>\u4E3B\u6CE2\u957F nm<input id="elisa-wavelength" type="number" min="200" max="1000" value="450"></label><label>\u53C2\u8003\u6CE2\u957F nm\uFF08\u65E0\u53C2\u8003\u5219\u7559\u7A7A\uFF09<input id="elisa-reference-wavelength" type="number" min="200" max="1000"></label></div><label class="cloud-consent"><input id="elisa-subtract" type="checkbox">\u672C\u8F6F\u4EF6\u7EDF\u4E00\u6263\u9664\u672C\u6279\u6B21 blank \u5E73\u5747\u503C\uFF08\u4EC5\u5728\u6B64\u524D\u672A\u6263\u7A7A\u767D\u65F6\u9009\u62E9\uFF09</label><label>CSV / TSV / Excel \u7C98\u8D34\u8868\u683C<textarea id="elisa-csv" rows="10" maxlength="200000" spellcheck="false" placeholder="sample_id,role,od,standard_concentration,dilution"></textarea></label><p>\u5FC5\u9700\u5217\uFF1Asample_id,role,od,standard_concentration,dilution\uFF1B\u53EF\u9009 well,reference_od\u3002role \u4F7F\u7528 standard / blank / sample / control\u3002\u6807\u51C6\u54C1\u586B\u5DF2\u77E5\u6D53\u5EA6\uFF1Bsample / control \u5FC5\u987B\u586B\u7A00\u91CA\u500D\u6570\uFF0C\u672A\u7A00\u91CA\u586B 1\u3002\u540C ID \u4E3A\u6280\u672F\u5B54\uFF0C\u4E0D\u662F\u72EC\u7ACB\u751F\u7269\u91CD\u590D\u3002\u4E0D\u540C\u677F\u6B21 / \u6279\u6B21\u987B\u5206\u5F00\u8BA1\u7B97\u3002</p><div class="cloud-actions"><button id="elisa-import" class="button secondary" data-optic="import">\u5BFC\u5165 CSV / TSV</button><button id="elisa-demo" class="button secondary">\u8F7D\u5165\u6A21\u62DF\u6570\u636E</button><button id="elisa-clear" class="button secondary">\u6E05\u7A7A\u5E76\u5F00\u59CB\u65B0\u6570\u636E</button><span id="elisa-filename">\u4E5F\u53EF\u7C98\u8D34\u5E26\u82F1\u6587\u8868\u5934\u7684 Excel \u6570\u636E</span></div><label class="cloud-consent"><input id="elisa-assumptions" type="checkbox">\u6211\u786E\u8BA4\u6A21\u578B\u3001\u5355\u4F4D\u3001\u6CE2\u957F\u3001\u6807\u51C6\u54C1\u4E0E\u7A00\u91CA\u6765\u81EA\u5B9E\u9645\u65B9\u6848\uFF0C\u5DF2\u6838\u5BF9\u662F\u5426\u6263\u8FC7\u53C2\u8003 / \u7A7A\u767D\uFF1B\u7406\u89E3\u672C\u8F6F\u4EF6\u672A\u9A8C\u8BC1\u8BD5\u5242\u76D2\u3001\u5B9A\u91CF\u9650\u6216\u5B9E\u9A8C\u6709\u6548\u6027\u3002</label><label class="cloud-consent"><input id="elisa-simulated" type="checkbox">\u8FD9\u662F\u6A21\u62DF / \u6F14\u793A\u6570\u636E</label><div class="cloud-actions"><button id="elisa-calculate" class="button primary" data-optic="graph">\u8BA1\u7B97\u6807\u51C6\u66F2\u7EBF\u4E0E\u6D53\u5EA6</button><button id="elisa-save" class="button secondary" data-optic="write">\u4FDD\u5B58 ELISA \u5206\u6790\u5FEB\u7167</button></div><p id="elisa-status" class="cloud-status" role="status" aria-live="polite"></p><div id="elisa-result"></div><input id="elisa-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden>';
+    panel.innerHTML = '<h2>ELISA \xB7 \u4ECE\u672C\u6279\u6B21\u6807\u51C6\u54C1\u8BA1\u7B97\u6D53\u5EA6</h2><p class="cloud-warning">4PL \u81F3\u5C11 6 \u4E2A\u4E0D\u540C\u6D53\u5EA6\uFF0C5PL \u81F3\u5C11 8 \u4E2A\uFF0C\u5176\u4E2D\u81F3\u591A\u4E00\u4E2A\u4E3A 0\u3002blank \u4E0D\u81EA\u52A8\u5F53\u4F5C\u96F6\u6807\u51C6\u3002\u53EA\u5728\u6807\u51C6\u533A\u95F4\u5185\u53CD\u7B97\uFF0C\u4E0D\u81EA\u52A8\u5916\u63A8\u6216\u628A\u7F3A\u5931\u7ED3\u679C\u586B\u4E3A 0\uFF1B\u4E0D\u662F\u8BD5\u5242\u76D2\u6709\u6548\u6027\u6216\u4E34\u5E8A\u5224\u5B9A\u3002</p><div class="qpcr-fields"><label>\u62DF\u5408\u6A21\u578B<select id="elisa-model"><option value="4pl">4PL \xB7 \u5BF9\u79F0\u66F2\u7EBF</option><option value="5pl">5PL \xB7 \u542B\u975E\u5BF9\u79F0\u53C2\u6570</option></select></label><label>\u54CD\u5E94\u65B9\u5411<select id="elisa-curve-direction"><option value="increasing">\u6D53\u5EA6\u589E\u52A0\uFF0COD \u5347\u9AD8</option><option value="decreasing">\u6D53\u5EA6\u589E\u52A0\uFF0COD \u964D\u4F4E</option></select></label><label>\u6807\u51C6\u54C1\u4E0E\u7ED3\u679C\u6D53\u5EA6\u5355\u4F4D<input id="elisa-unit" maxlength="40" placeholder="\u4F8B\u5982 pg/mL\uFF0C\u5FC5\u987B\u4E0E\u6807\u51C6\u54C1\u4E00\u81F4"></label><label>\u4E3B\u6CE2\u957F nm<input id="elisa-wavelength" type="number" min="200" max="1000" value="450"></label><label>\u53C2\u8003\u6CE2\u957F nm\uFF08\u65E0\u53C2\u8003\u5219\u7559\u7A7A\uFF09<input id="elisa-reference-wavelength" type="number" min="200" max="1000"></label></div><label class="cloud-consent"><input id="elisa-subtract" type="checkbox">\u672C\u8F6F\u4EF6\u7EDF\u4E00\u6263\u9664\u672C\u6279\u6B21 blank \u5E73\u5747\u503C\uFF08\u4EC5\u5728\u6B64\u524D\u672A\u6263\u7A7A\u767D\u65F6\u9009\u62E9\uFF09</label><label>CSV / TSV / Excel \u7C98\u8D34\u8868\u683C<textarea id="elisa-csv" rows="10" maxlength="200000" spellcheck="false" placeholder="sample_id,role,od,standard_concentration,dilution"></textarea></label><p>\u5FC5\u9700\u5217\uFF1Asample_id,role,od,standard_concentration,dilution\uFF1B\u53EF\u9009 well,reference_od\u3002role \u4F7F\u7528 standard / blank / sample / control\u3002\u6807\u51C6\u54C1\u586B\u5DF2\u77E5\u6D53\u5EA6\uFF1Bsample / control \u5FC5\u987B\u586B\u7A00\u91CA\u500D\u6570\uFF0C\u672A\u7A00\u91CA\u586B 1\u3002\u540C ID \u4E3A\u6280\u672F\u5B54\uFF0C\u4E0D\u662F\u72EC\u7ACB\u751F\u7269\u91CD\u590D\u3002\u4E0D\u540C\u677F\u6B21 / \u6279\u6B21\u987B\u5206\u5F00\u8BA1\u7B97\u3002</p><div class="cloud-actions"><button id="elisa-import" class="button secondary" data-optic="import">\u5BFC\u5165\u8868\u683C</button><button id="elisa-demo" class="button secondary">\u8F7D\u5165\u6A21\u62DF\u6570\u636E</button><button id="elisa-clear" class="button secondary">\u6E05\u7A7A\u5E76\u5F00\u59CB\u65B0\u6570\u636E</button><span id="elisa-filename">\u4E5F\u53EF\u7C98\u8D34\u5E26\u82F1\u6587\u8868\u5934\u7684 Excel \u6570\u636E</span></div><label class="cloud-consent"><input id="elisa-assumptions" type="checkbox">\u6211\u786E\u8BA4\u6A21\u578B\u3001\u5355\u4F4D\u3001\u6CE2\u957F\u3001\u6807\u51C6\u54C1\u4E0E\u7A00\u91CA\u6765\u81EA\u5B9E\u9645\u65B9\u6848\uFF0C\u5DF2\u6838\u5BF9\u662F\u5426\u6263\u8FC7\u53C2\u8003 / \u7A7A\u767D\uFF1B\u7406\u89E3\u672C\u8F6F\u4EF6\u672A\u9A8C\u8BC1\u8BD5\u5242\u76D2\u3001\u5B9A\u91CF\u9650\u6216\u5B9E\u9A8C\u6709\u6548\u6027\u3002</label><label class="cloud-consent"><input id="elisa-simulated" type="checkbox">\u8FD9\u662F\u6A21\u62DF / \u6F14\u793A\u6570\u636E</label><div class="cloud-actions"><button id="elisa-calculate" class="button primary" data-optic="graph">\u8BA1\u7B97\u6807\u51C6\u66F2\u7EBF\u4E0E\u6D53\u5EA6</button><button id="elisa-save" class="button secondary" data-optic="write">\u4FDD\u5B58 ELISA \u5206\u6790\u5FEB\u7167</button></div><p id="elisa-status" class="cloud-status" role="status" aria-live="polite"></p><div id="elisa-result"></div><input id="elisa-file" type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden>';
     document.getElementById("instrument-workspace").before(selector);
     selector.after(panel);
     const insert = append2(element2("save").parentElement, "button", "\u5C06\u5DF2\u4FDD\u5B58\u7ED3\u679C\u6458\u8981\u8FFD\u52A0\u5230\u539F\u5B9E\u9A8C");
@@ -3275,23 +3480,9 @@
     };
     element2("import").onclick = () => element2("file").click();
     element2("file").onchange = async () => {
-      try {
-        const file = element2("file").files[0];
-        if (!file) return;
-        if (file.size > 2e5) throw new Error("\u8BF7\u9009\u62E9 200 KB \u4EE5\u5185\u3001\u6700\u591A 512 \u6761\u8BFB\u6570\u7684\u6587\u4EF6\u3002");
-        const bytes = await file.arrayBuffer();
-        let raw;
-        try {
-          raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-        } catch {
-          raw = new TextDecoder("gb18030", { fatal: true }).decode(bytes);
-        }
-        loadCsv(raw, file.name, simulatedLocked || element2("simulated").checked);
-      } catch (error) {
-        element2("status").textContent = error.message;
-      } finally {
-        element2("file").value = "";
-      }
+      const file = element2("file").files[0];
+      element2("file").value = "";
+      if (file) await window.ColorLensCloud.previewValues(file, "ELISA", loadCsv);
     };
     function apply(input) {
       for (const [id, key] of [["csv", "csv"], ["model", "model"], ["curve-direction", "curve_direction"], ["unit", "unit"], ["wavelength", "wavelength"], ["reference-wavelength", "reference_wavelength"]]) element2(id).value = input[key] ?? "";
@@ -4268,6 +4459,67 @@
   }
 
   // engine/web/samples.mjs
+  var validId = (value) => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
+  function requireLinkedNote(sample, entryId) {
+    const note = sample.linked_notes?.find((item) => item.id === entryId);
+    if (!validId(entryId) || !note || note.deleted) throw new Error("\u8FD9\u4E2A\u5B9E\u9A8C\u5DF2\u79FB\u5165\u56DE\u6536\u7AD9\u6216\u5173\u8054\u5DF2\u89E3\u9664\uFF0C\u8BF7\u5237\u65B0\u540E\u6838\u5BF9\u3002");
+  }
+  function checkedSample(sample, id, entryId) {
+    if (!validId(id) || sample?.id !== id) throw new Error("\u6837\u672C\u4E0E\u6240\u9009\u8BB0\u5F55\u4E0D\u7B26\uFF0C\u5DF2\u505C\u6B62\u6253\u5F00\u3002");
+    if (entryId !== void 0) requireLinkedNote(sample, entryId);
+    return sample;
+  }
+  function storageLocation(sample) {
+    if (!sample.box_id && !sample.slot) return sample.status === "archived" ? "\u5DF2\u5F52\u6863\uFF0C\u672A\u5360\u7528\u76D2\u4F4D" : "\u672A\u6307\u5B9A\u51BB\u5B58\u76D2\u4F4D";
+    const { box, slot } = sample;
+    if (!box || box.id !== sample.box_id || !slot || !/^[A-P](?:[1-9]|1\d|2[0-4])$/.test(slot) || slot.charCodeAt(0) - 65 >= box.rows || Number(slot.slice(1)) > box.columns) return "\u76D2\u4F4D\u8D44\u6599\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u5237\u65B0\u6837\u672C\u540E\u6838\u5BF9\u3002";
+    return [box.freezer, box.rack, box.name, slot].join(" / ");
+  }
+  function createSampleTrace(read, notebook) {
+    let pending = null, serial = 0;
+    async function verify(target) {
+      const { sampleId, entryId } = target;
+      if (!validId(sampleId) || !validId(entryId)) throw new Error("\u6837\u672C\u6216\u5B9E\u9A8C\u94FE\u63A5\u65E0\u6548\u3002");
+      let sample;
+      try {
+        sample = await read("/api/samples/detail", { id: sampleId });
+      } catch (error) {
+        if (error.status === 403 || error.status === 404) throw new Error("\u6837\u672C\u4E0D\u5B58\u5728\u6216\u5DF2\u65E0\u6743\u8BBF\u95EE\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
+        throw error;
+      }
+      return checkedSample(sample, sampleId, entryId);
+    }
+    async function follow(target, destination) {
+      const ticket = ++serial;
+      const current = () => ticket === serial && target.current();
+      if (!current()) return false;
+      try {
+        await verify(target);
+      } catch (error) {
+        if (!current()) return false;
+        throw error;
+      }
+      if (!current()) return false;
+      if (destination === "note") {
+        target.beforeOpen?.();
+        return await notebook.openEntry(target.entryId) !== false;
+      }
+      pending = target;
+      try {
+        await notebook.openPage("samples", target.sampleId);
+        return pending !== target && ticket === serial;
+      } finally {
+        if (pending === target) pending = null;
+      }
+    }
+    function consume(id) {
+      if (!pending || pending.sampleId !== id) return null;
+      const target = pending;
+      pending = null;
+      return target;
+    }
+    return { follow, consume };
+  }
   var element4 = (id) => document.getElementById(id);
   var roleNames = { owner: "\u8D1F\u8D23\u4EBA / \u79C1\u6709\u6240\u6709\u8005", editor: "\u7F16\u8F91\u8005", reviewer: "\u8BC4\u9605\u8005\uFF08\u6837\u672C\u53EA\u8BFB\uFF09", viewer: "\u53EA\u8BFB\u6210\u5458" };
   var actionNames = { create: "\u767B\u8BB0", edit: "\u8D44\u6599\u4FEE\u8BA2", consume: "\u9886\u7528", add: "\u8865\u5165", correct: "\u76D8\u70B9\u6821\u6B63", move: "\u79FB\u5E93", aliquot: "\u5206\u88C5\u8F6C\u51FA", retire: "\u8017\u5C3D\u5F52\u6863", restore: "\u6062\u590D" };
@@ -4309,10 +4561,10 @@
     <form id="sample-create-form" hidden><h2>\u767B\u8BB0\u65B0\u6837\u672C</h2><div class="sample-fields"><label>\u7F16\u53F7\uFF08\u7A7A\u95F4\u5185\u552F\u4E00\uFF0C\u4FDD\u5B58\u540E\u56FA\u5B9A\uFF09<input id="sample-create-code" maxlength="60" required></label>${metadataFields("sample-create")}<label>\u6570\u91CF\u5355\u4F4D\uFF08\u4FDD\u5B58\u540E\u56FA\u5B9A\uFF09<select id="sample-create-unit"></select></label><label>\u521D\u59CB\u4F59\u91CF\uFF08\u6700\u591A 6 \u4F4D\u5C0F\u6570\uFF09<input id="sample-create-quantity" type="text" inputmode="decimal" maxlength="16" value="0" required></label>${locationFields("sample-create")}</div><label id="sample-create-consent-label" class="cloud-consent"><input id="sample-create-consent" type="checkbox"> \u6211\u6709\u6743\u5C06\u4EE5\u4E0A\u6837\u672C\u8D44\u6599\u767B\u8BB0\u5230\u5F53\u524D\u56E2\u961F\uFF0C\u6240\u6709\u56E2\u961F\u6210\u5458\u53EF\u89C1\u3002</label><div class="cloud-actions"><button class="button primary">\u4FDD\u5B58\u6837\u672C</button><button id="sample-create-cancel" type="button" class="button secondary">\u53D6\u6D88</button></div></form>
     <section class="freezer-workspace" aria-labelledby="sample-map-heading"><div class="freezer-heading"><h2 id="sample-map-heading">\u51BB\u5B58\u76D2\u4F4D\u56FE</h2><label>\u51BB\u5B58\u76D2<select id="sample-map-box"><option value="">\u8BF7\u9009\u62E9\u76D2</option></select></label></div><p id="sample-map-description" class="cloud-status" role="status"></p><div class="sample-map-scroll" tabindex="0" aria-label="\u51BB\u5B58\u76D2\u4F4D\u56FE\uFF0C\u53EF\u6A2A\u5411\u6EDA\u52A8" hidden><div id="sample-map" class="sample-map"></div></div></section>
     <form id="sample-filter-form" class="sample-filters"><label>\u641C\u7D22\u7F16\u53F7 / \u540D\u79F0 / \u6279\u6B21 / \u5907\u6CE8<input id="sample-query" maxlength="200" type="search"></label><label>\u72B6\u6001<select id="sample-status-filter"><option value="active">\u4F7F\u7528\u4E2D</option><option value="archived">\u5DF2\u5F52\u6863</option><option value="all">\u5168\u90E8</option></select></label><button class="button secondary">\u7B5B\u9009</button></form><p id="sample-count"></p><div id="sample-list" class="template-catalog"></div>
-    <section id="sample-detail" hidden><div class="dialog-header"><h2 id="sample-detail-title"></h2><div class="cloud-actions"><button id="sample-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u6837\u672C</button><button id="sample-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u6837\u672C JSON</button></div></div><p id="sample-detail-summary"></p><dl id="sample-metadata" class="analysis-snapshot-meta"></dl><div id="sample-lineage"></div>
+    <section id="sample-detail" hidden><div class="dialog-header"><h2 id="sample-detail-title"></h2><div class="cloud-actions"><button id="sample-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u6837\u672C</button><button id="sample-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u6837\u672C JSON</button></div></div><div class="cloud-actions" id="sample-detail-trace"></div><p id="sample-detail-summary"></p><dl id="sample-metadata" class="analysis-snapshot-meta"></dl><div id="sample-lineage"></div>
     <form id="sample-action-form"><h3>\u8BB0\u5F55\u4E00\u6B21\u53D8\u5316</h3><label>\u64CD\u4F5C<select id="sample-action"><option value="consume">\u9886\u7528 / \u6D88\u8017</option><option value="add">\u8865\u5165\u540C\u4E00\u6837\u672C</option><option value="correct">\u76D8\u70B9\u6821\u6B63\u4E3A\u6307\u5B9A\u4F59\u91CF</option><option value="move">\u79FB\u52A8 / \u79FB\u51FA\u51BB\u5B58\u76D2</option><option value="edit">\u4FEE\u8BA2\u540D\u79F0\u7B49\u8D44\u6599</option><option value="retire">\u8017\u5C3D\u540E\u5F52\u6863\uFF08\u91CA\u653E\u5B54\u4F4D\uFF09</option><option value="restore">\u6062\u590D\u5DF2\u5F52\u6863\u6837\u672C</option></select></label><label id="sample-action-quantity-label">\u672C\u6B21\u6570\u91CF<input id="sample-action-quantity" type="text" inputmode="decimal" maxlength="16"></label><div id="sample-action-location" class="sample-fields">${locationFields("sample-action")}</div><div id="sample-action-metadata" class="sample-fields">${metadataFields("sample-edit")}</div><label>\u539F\u56E0 / \u7528\u9014\uFF08\u5FC5\u586B\uFF09<textarea id="sample-action-reason" rows="3" maxlength="2000" required></textarea></label><button class="button primary">\u4FDD\u5B58\u6D41\u6C34</button></form>
     <details id="sample-aliquot-section"><summary>\u5206\u88C5\u4E3A\u65B0\u6837\u672C</summary><form id="sample-aliquot-form"><p>\u4ECE\u5F53\u524D\u4F59\u91CF\u6263\u9664\uFF0C\u518D\u5EFA\u7ACB\u540C\u5355\u4F4D\u7684\u5B50\u6837\u672C\u3002\u5931\u8D25\u65F6\u4E24\u8005\u4E00\u8D77\u56DE\u6EDA\uFF1B\u4E0D\u81EA\u52A8\u6362\u7B97\u5355\u4F4D\u3002\u6BCD\u7BA1\u5373\u4F7F\u4F59\u91CF\u4E3A\u96F6\u4E5F\u4E0D\u4F1A\u81EA\u52A8\u91CA\u653E\u5B54\u4F4D\u3002</p><div class="sample-fields"><label>\u5B50\u6837\u672C\u7F16\u53F7<input id="sample-aliquot-code" maxlength="60" required></label><label>\u5B50\u6837\u672C\u540D\u79F0<input id="sample-aliquot-name" maxlength="120" required></label><label>\u8F6C\u5165\u5B50\u6837\u672C\u7684\u6570\u91CF<input id="sample-aliquot-quantity" type="text" inputmode="decimal" maxlength="16" required></label>${locationFields("sample-aliquot")}</div><label>\u5206\u88C5\u539F\u56E0<textarea id="sample-aliquot-reason" maxlength="2000" rows="2" required></textarea></label><button class="button primary">\u786E\u8BA4\u5206\u88C5</button></form></details>
-    <section><h3>\u4EC5\u6211\u53EF\u89C1\u7684\u5B9E\u9A8C\u5173\u8054</h3><p>\u53EA\u5173\u8054\u81EA\u5DF1\u6709\u6743\u6253\u5F00\u7684\u79C1\u4EBA\u5B9E\u9A8C\uFF0C\u4E0D\u5411\u56E2\u961F\u516C\u5F00\u5B9E\u9A8C\u6807\u9898\u3001\u7F16\u53F7\u3001\u539F\u6587\u6216\u9644\u4EF6\u3002\u5173\u8054\u4E0D\u4FEE\u6539\u5B9E\u9A8C\u5B8C\u6210\u9501\u5B9A\u6216\u6837\u672C\u4F59\u91CF\u3002</p><div id="sample-note-links"></div><form id="sample-link-form"><label>\u641C\u7D22\u81EA\u5DF1\u7684\u5DF2\u4FDD\u5B58\u5B9E\u9A8C<input id="sample-note-query" maxlength="200" type="search"></label><button id="sample-find-notes" type="button" class="button secondary" data-optic="find">\u641C\u7D22\u5B9E\u9A8C</button><label>\u9009\u62E9\u5B9E\u9A8C\uFF08\u6700\u591A\u524D 40 \u6761\uFF09<select id="sample-note-select" required></select></label><button class="button secondary">\u5173\u8054\u5230\u6B64\u6837\u672C</button></form></section>
+    <section id="sample-linked-experiments"><h3>\u5173\u8054\u5B9E\u9A8C</h3><p>\u53EA\u5173\u8054\u81EA\u5DF1\u6709\u6743\u6253\u5F00\u7684\u79C1\u4EBA\u5B9E\u9A8C\uFF0C\u4E0D\u5411\u56E2\u961F\u516C\u5F00\u5B9E\u9A8C\u6807\u9898\u3001\u7F16\u53F7\u3001\u539F\u6587\u6216\u9644\u4EF6\u3002\u5173\u8054\u4E0D\u4FEE\u6539\u5B9E\u9A8C\u5B8C\u6210\u9501\u5B9A\u6216\u6837\u672C\u4F59\u91CF\u3002</p><div id="sample-note-links"></div><form id="sample-link-form"><label>\u641C\u7D22\u81EA\u5DF1\u7684\u5DF2\u4FDD\u5B58\u5B9E\u9A8C<input id="sample-note-query" maxlength="200" type="search"></label><button id="sample-find-notes" type="button" class="button secondary" data-optic="find">\u641C\u7D22\u5B9E\u9A8C</button><label>\u9009\u62E9\u5B9E\u9A8C\uFF08\u6700\u591A\u524D 40 \u6761\uFF09<select id="sample-note-select" required></select></label><button class="button secondary">\u5173\u8054\u5230\u6B64\u6837\u672C</button></form></section>
     <h3>\u4E0D\u53EF\u8986\u76D6\u7684\u64CD\u4F5C\u6D41\u6C34</h3><div id="sample-events"></div></section>`;
     document.querySelector("main").append(page);
     const navigation = button("\u6837\u672C\u4E0E\u51BB\u5B58", () => window.ColorLensNotebook.openPage("samples").catch((error) => toast(error.message, true)));
@@ -4324,7 +4576,117 @@
     mobile.dataset.view = "samples";
     document.querySelector(".mobile-nav").append(mobile);
     let workspace = "private", settings2 = null, listing = null, current = null, context = null, dirty = false, noteSerial = 0, viewSerial = 0;
-    let mapSerial = 0;
+    let mapSerial = 0, findSerial = 0, origin = null, parked2 = false, sourceSerial = 0;
+    const notebook = window.ColorLensNotebook;
+    const trace = createSampleTrace(request, notebook);
+    const openFromPlate = (target) => trace.follow(target, "samples");
+    function openFromNote({ entryId, sampleId }) {
+      const token2 = viewSerial, serial = noteSerial;
+      const stillHere = () => {
+        const note = notebook.getEntry();
+        return token2 === viewSerial && serial === noteSerial && document.documentElement.dataset.workspaceView === "notebook" && note?.id === entryId && !note.deleted;
+      };
+      const previous = origin?.entryId === entryId && origin.sampleId === sampleId && origin.canReturn?.() ? origin : null;
+      return trace.follow({ ...previous, entryId, sampleId, current: stillHere }, "samples");
+    }
+    const showError = (error) => {
+      status(error.message);
+      toast(error.message, true);
+    };
+    const bar = node2("div", void 0, "sample-trace-bar");
+    bar.hidden = true;
+    function returnButton(target) {
+      return button(`\u8FD4\u56DE\u6392\u677F \xB7 \u68C0\u6D4B\u5B54 ${target.well}`, async () => {
+        if (page.inert || target !== origin) return;
+        if (!target.canReturn()) {
+          status("\u539F\u677F\u6B21\u5DF2\u66F4\u6539\uFF0C\u8BF7\u4ECE\u6392\u677F\u590D\u6838\u91CD\u65B0\u9009\u62E9\u3002");
+          return;
+        }
+        ++sourceSerial;
+        parked2 = dirty;
+        try {
+          await target.back();
+        } catch (error) {
+          showError(error);
+        } finally {
+          if (!page.hidden) parked2 = false;
+        }
+      });
+    }
+    function setOrigin(target) {
+      origin = target;
+      element4("samples-status").before(bar);
+      bar.replaceChildren();
+      bar.hidden = !target?.back;
+      if (target?.back) bar.append(returnButton(target), node2("span", "\u8FD4\u56DE\u65F6\u4FDD\u7559\u539F\u6392\u677F\u7684\u8F93\u5165\u548C\u7B5B\u9009\u3002"));
+    }
+    async function openSource(value, note) {
+      const token2 = viewSerial, ticket = ++sourceSerial;
+      const valid2 = () => isCurrent(token2) && current === value && ticket === sourceSerial && !page.inert;
+      if (!valid2()) return;
+      try {
+        requireLinkedNote(value, note.id);
+        await trace.follow({ sampleId: value.id, entryId: note.id, current: valid2, beforeOpen: () => {
+          parked2 = dirty;
+        } }, "note");
+      } catch (error) {
+        if (valid2()) showError(error);
+      } finally {
+        if (!page.hidden && ticket === sourceSerial) parked2 = false;
+      }
+    }
+    function showLinks(value) {
+      const links = element4("sample-note-links");
+      links.replaceChildren();
+      for (const note of value.linked_notes) {
+        const paragraph = node2("p");
+        const label = note.title || "\u672A\u547D\u540D\u5B9E\u9A8C";
+        if (note.deleted || !validId(note.id)) paragraph.append(node2("span", `${label}\uFF08${note.deleted ? "\u5DF2\u79FB\u5165\u56DE\u6536\u7AD9" : "\u5173\u8054\u5DF2\u5931\u6548"}\uFF09`));
+        else {
+          const action = button(`${origin?.entryId === note.id ? "\u6253\u5F00\u6765\u6E90\u5B9E\u9A8C" : "\u6253\u5F00\u5B9E\u9A8C\u7B14\u8BB0"} \xB7 ${label}`, () => openSource(value, note));
+          action.dataset.entryId = note.id;
+          paragraph.append(action);
+        }
+        if (validId(note.id)) paragraph.append(button("\u89E3\u9664\u6211\u7684\u5173\u8054", async (event) => {
+          if (current !== value || !await mayReplace(event.currentTarget) || current !== value) return;
+          run(async () => {
+            const token2 = viewSerial;
+            await request("/api/samples/link", { id: value.id, revision: value.revision, entry_id: note.id, active: false });
+            if (!isCurrent(token2) || current !== value) return;
+            if (origin?.entryId === note.id && !origin.back) setOrigin(null);
+            await loadSample(value.id);
+            refreshNotePanel();
+          });
+        }));
+        links.append(paragraph);
+      }
+      if (!value.linked_notes.length) links.append(node2("p", "\u8FD8\u6CA1\u6709\u5173\u8054\u5B9E\u9A8C\u3002\u53EF\u5728\u4E0B\u65B9\u641C\u7D22\u5E76\u9009\u62E9\u81EA\u5DF1\u7684\u5B9E\u9A8C\u3002"));
+    }
+    function showLocation(value) {
+      const target = element4("sample-metadata");
+      target.replaceChildren();
+      for (const [label, text2] of [["\u51BB\u5B58\u4F4D\u7F6E", storageLocation(value)], ["\u7C7B\u522B", value.kind], ["\u6765\u6E90\u8BF4\u660E", value.origin], ["\u6279\u6B21", value.batch], ["\u91C7\u96C6\u65E5\u671F", value.collected_on], ["\u5907\u6CE8", value.notes]]) {
+        target.append(node2("dt", label), node2("dd", text2 || "\u672A\u586B\u5199"));
+      }
+      const actions2 = element4("sample-detail-trace");
+      actions2.replaceChildren();
+      if (origin?.back && origin.sampleId === value.id) actions2.append(bar);
+      if (value.box && value.box.id === value.box_id && listing.boxes.some((box) => box.id === value.box_id)) {
+        actions2.append(button("\u5728\u51BB\u5B58\u76D2\u4E2D\u5B9A\u4F4D", () => run(async () => {
+          const token2 = viewSerial;
+          if (current !== value) return;
+          element4("sample-map-box").value = value.box_id;
+          const loaded = await renderMap(void 0, token2);
+          if (!isCurrent(token2) || current !== value) return;
+          const cell = element4("sample-map").querySelector('[aria-current="true"]');
+          if (!loaded || cell?.dataset.slot !== value.slot) {
+            status("\u5F53\u524D\u76D2\u4F4D\u4E0E\u8BE6\u60C5\u4E0D\u7B26\uFF0C\u8BF7\u5237\u65B0\u6837\u672C\u3002");
+            return;
+          }
+          cell.scrollIntoView({ block: "center", inline: "center" });
+        })));
+      }
+    }
     const status = (value) => {
       element4("samples-status").textContent = value;
     };
@@ -4337,10 +4699,128 @@
       "\u6837\u672C\u4E0E\u51BB\u5B58\u4E2D\u6709\u5C1A\u672A\u63D0\u4EA4\u7684\u8F93\u5165\u3002\u786E\u8BA4\u540E\u5C06\u653E\u5F03\u8FD9\u4E9B\u8F93\u5165\u3002",
       invoker
     )) && !page.inert;
-    const run = workspaceAction(page, (error) => {
-      status(error.message);
-      toast(error.message, true);
-    });
+    const run = workspaceAction(page, showError);
+    const bulk = button("\u6279\u91CF\u79FB\u4F4D", batchDialog);
+    bulk.id = "sample-batch";
+    bulk.hidden = true;
+    element4("sample-box-new").after(bulk);
+    let moving = false;
+    function batchDialog() {
+      if (moving || page.inert || page.hidden || workspace !== "private" || !canWrite()) return;
+      if (dirty) {
+        showError(Error("\u8BF7\u5148\u4FDD\u5B58\u5F53\u524D\u6837\u672C\u7684\u4FEE\u6539\uFF0C\u518D\u5B89\u6392\u6279\u91CF\u79FB\u4F4D\u3002"));
+        return;
+      }
+      const samples = listing.samples.filter((row) => row.status === "active");
+      if (!listing.boxes.length || !samples.length) {
+        showError(Error("\u8BF7\u5148\u767B\u8BB0\u51BB\u5B58\u76D2\uFF0C\u5E76\u67E5\u627E\u4F7F\u7528\u4E2D\u7684\u6837\u672C\u3002"));
+        return;
+      }
+      const token2 = viewSerial, selectedListing = listing;
+      const dlg = node2("dialog", void 0, "batch-move");
+      dlg.setAttribute("aria-labelledby", "batch-heading");
+      dlg.innerHTML = `<h2 id="batch-heading">\u6279\u91CF\u79FB\u4F4D</h2>
+      <p>\u9009\u62E9\u540C\u4E00\u6279\u79FB\u52A8\u7684\u6837\u672C\u548C\u76EE\u6807\u76D2\u4F4D\u3002\u652F\u6301\u4E92\u6362\u4F4D\u7F6E\uFF0C\u51B2\u7A81\u65F6\u6574\u6279\u4FDD\u7559\u539F\u4F4D\u3002</p>
+      <label>\u79FB\u4F4D\u539F\u56E0<input id="batch-reason" maxlength="800" placeholder="\u586B\u5199\u672C\u6279\u7684\u79FB\u4F4D\u539F\u56E0"></label>
+      <div class="move-list"></div><div class="move-plan" role="status"></div>
+      <footer><button class="button secondary" id="batch-cancel">\u53D6\u6D88</button>
+      <button class="button secondary" id="batch-preview">\u9884\u89C8\u79FB\u4F4D</button>
+      <button class="button primary" id="batch-save" disabled>\u786E\u8BA4\u79FB\u4F4D</button></footer>`;
+      const get = (s) => dlg.querySelector(s), list = get(".move-list"), plan = get(".move-plan");
+      const save = get("#batch-save"), preview = get("#batch-preview"), cancel = get("#batch-cancel");
+      let key = "", busy = false;
+      const label = (box) => box ? [box.freezer, box.rack, box.name].join(" / ") : "\u5F85\u5B9A\u4F4D";
+      const boxes = new Map(listing.boxes.map((box) => [box.id, box]));
+      const where = (id, slot) => [label(boxes.get(id)), slot].filter(Boolean).join(" / ");
+      const fields2 = samples.map((s) => {
+        const row = node2("div", void 0, "move-item"), check2 = node2("input"), dest = node2("select"), slot = node2("input");
+        check2.type = "checkbox";
+        check2.value = s.id;
+        const title = node2("label");
+        title.append(check2, node2("strong", s.code + " \xB7 " + s.name), node2("small", where(s.box_id, s.slot)));
+        dest.append(option("", "\u9009\u62E9\u76EE\u6807\u76D2"));
+        for (const [id, box] of boxes) dest.append(option(id, label(box)));
+        dest.value = s.box_id || "";
+        dest.setAttribute("aria-label", s.code + " \u76EE\u6807\u76D2");
+        slot.setAttribute("aria-label", s.code + " \u76EE\u6807\u5B54");
+        slot.placeholder = "\u5982 A1";
+        slot.maxLength = 3;
+        slot.disabled = dest.disabled = true;
+        check2.onchange = () => {
+          slot.disabled = dest.disabled = !check2.checked;
+        };
+        row.append(title, dest, slot);
+        list.append(row);
+        return { s, check: check2, dest, slot };
+      });
+      function clear() {
+        key = "";
+        save.disabled = true;
+        plan.replaceChildren();
+        plan.removeAttribute("data-error");
+      }
+      dlg.oninput = dlg.onchange = clear;
+      async function send(commit) {
+        if (busy || commit && !key) return;
+        if (!isCurrent(token2) || selectedListing !== listing) {
+          plan.textContent = "\u6837\u672C\u9875\u5DF2\u66F4\u65B0\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u3002";
+          return;
+        }
+        const moves = fields2.filter((f) => f.check.checked).map(({ s, dest, slot }) => ({ id: s.id, revision: s.revision, box_id: dest.value, slot: slot.value.trim().toUpperCase() }));
+        const reason = get("#batch-reason").value.trim();
+        if (!moves.length || !reason || moves.some((m) => !m.box_id || !m.slot)) {
+          plan.textContent = "\u8BF7\u52FE\u9009\u6837\u672C\uFF0C\u586B\u597D\u76EE\u6807\u76D2\u3001\u76EE\u6807\u5B54\u548C\u79FB\u4F4D\u539F\u56E0\u3002";
+          return;
+        }
+        busy = true;
+        dlg.inert = true;
+        try {
+          const data = await request("/api/samples/" + (commit ? "move-batch" : "move-preview"), { moves, reason, key });
+          if (!isCurrent(token2) || selectedListing !== listing) return;
+          if (commit) {
+            dlg.close();
+            moving = false;
+            await run(async () => {
+              const id = current?.id;
+              if (!await refreshList(void 0, token2)) return;
+              if (id) await loadSample(id, void 0, token2);
+              refreshNotePanel();
+              status("\u5DF2\u79FB\u52A8 " + data.moves.length + " \u7BA1 \xB7 \u6279\u6B21 " + data.batch + "\u3002");
+            });
+            return;
+          }
+          clear();
+          plan.append(node2("strong", "\u9010\u9879\u6838\u5BF9 \xB7 " + data.moves.length + " \u7BA1"));
+          for (const m of data.moves) {
+            const sample = samples.find((s) => s.id === m.id);
+            plan.append(node2("p", sample.code + " \xB7 " + where(m.from_box, m.from_slot) + " \u2192 " + where(m.box_id, m.slot)));
+          }
+          key = data.key;
+          save.disabled = false;
+          plan.scrollIntoView({ block: "nearest" });
+        } catch (e) {
+          clear();
+          plan.textContent = e.message;
+          plan.dataset.error = "true";
+        } finally {
+          busy = dlg.inert = false;
+        }
+      }
+      cancel.onclick = () => dlg.close();
+      preview.onclick = () => send(false);
+      save.onclick = () => send(true);
+      dlg.oncancel = (event) => {
+        if (busy) event.preventDefault();
+      };
+      dlg.onclose = () => {
+        moving = false;
+        dlg.remove();
+      };
+      document.body.append(dlg);
+      moving = true;
+      dlg.showModal();
+    }
+    element4("sample-lineage").before(element4("sample-linked-experiments"));
     function readMetadata(prefix) {
       return Object.fromEntries(["name", "kind", "origin", "batch", "collected_on", "notes"].map((key) => [key, element4(prefix + "-" + key).value]));
     }
@@ -4382,11 +4862,12 @@
         if (!isCurrent(token2)) return false;
         listing = result;
       } catch (error) {
-        if (!signal?.aborted) count.textContent = "\u6837\u672C\u5217\u8868\u672A\u80FD\u8F7D\u5165\u3002";
+        if (isCurrent(token2) && !signal?.aborted) count.textContent = "\u6837\u672C\u5217\u8868\u672A\u80FD\u8F7D\u5165\u3002";
         throw error;
       } finally {
         finishLoading();
       }
+      bulk.hidden = workspace !== "private" || !canWrite();
       element4("sample-scope-label").textContent = listing.workspace + " \xB7 " + roleNames[listing.role] + (workspace === "private" ? " \xB7 \u53EA\u6709\u81EA\u5DF1\u53EF\u89C1" : " \xB7 \u6B64\u7A7A\u95F4\u7684\u6837\u672C/\u76D2\u4F4D\u5BF9\u6574\u4E2A\u56E2\u961F\u53EF\u89C1");
       element4("sample-new").hidden = element4("sample-box-new").hidden = !canWrite();
       target.replaceChildren();
@@ -4440,19 +4921,23 @@
         data = await request("/api/samples/box", { id }, { signal });
         signal?.throwIfAborted();
       } catch (error) {
-        if (ticket === mapSerial && !signal?.aborted) description.textContent = "\u8BFB\u53D6\u76D2\u4F4D\u5931\u8D25\u3002" + error.message;
+        if (ticket === mapSerial && isCurrent(token2) && !signal?.aborted) description.textContent = "\u8BFB\u53D6\u76D2\u4F4D\u5931\u8D25\u3002" + error.message;
         return;
       } finally {
         if (ticket === mapSerial) target.removeAttribute("aria-busy");
       }
       if (ticket !== mapSerial || !isCurrent(token2) || element4("sample-map-box").value !== id) return false;
+      if (data?.box?.id !== id || !Array.isArray(data.occupants) || data.occupants.some((item) => item.box_id !== id)) {
+        description.textContent = "\u51BB\u5B58\u76D2\u4E0E\u6240\u9009\u8BB0\u5F55\u4E0D\u7B26\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002";
+        return false;
+      }
       const { box, occupants } = data, bySlot = new Map(occupants.map((sample) => [sample.slot, sample]));
       const free = box.rows * box.columns - occupants.length, writable = canWrite(), cells = [];
       target.style.gridTemplateColumns = `repeat(${box.columns},minmax(76px,1fr))`;
       description.textContent = `${occupants.length} \u4E2A\u5DF2\u5360\u7528\uFF0C${free} \u4E2A\u7A7A\u4F4D\u3002\u767B\u8BB0\u7684\u4FDD\u5B58\u6761\u4EF6\u4E3A${box.storage_condition || "\u672A\u586B\u5199"}\u3002` + (free && writable ? "\u9009\u62E9\u7A7A\u4F4D\u53EF\u76F4\u63A5\u767B\u8BB0\u3002" : "");
       for (let row = 0; row < box.rows; row++) {
-        for (let column = 1; column <= box.columns; column++) {
-          const slot = String.fromCharCode(65 + row) + column, sample = bySlot.get(slot);
+        for (let column2 = 1; column2 <= box.columns; column2++) {
+          const slot = String.fromCharCode(65 + row) + column2, sample = bySlot.get(slot);
           const cell = button("", async (event) => {
             if (!await mayReplace(event.currentTarget)) return;
             if (sample) run(() => loadSample(sample.id), element4("sample-detail-title"));
@@ -4482,20 +4967,57 @@
       if (!box) return;
       const [rowStep, columnStep] = direction;
       let row = start.dataset.slot.charCodeAt(0) - 65 + rowStep;
-      let column = Number(start.dataset.slot.slice(1)) + columnStep;
-      while (row >= 0 && row < box.rows && column >= 1 && column <= box.columns) {
-        const next = element4("sample-map").querySelector(`[data-slot="${String.fromCharCode(65 + row)}${column}"]:enabled`);
+      let column2 = Number(start.dataset.slot.slice(1)) + columnStep;
+      while (row >= 0 && row < box.rows && column2 >= 1 && column2 <= box.columns) {
+        const next = element4("sample-map").querySelector(`[data-slot="${String.fromCharCode(65 + row)}${column2}"]:enabled`);
         if (next) {
           next.focus();
           return;
         }
         row += rowStep;
-        column += columnStep;
+        column2 += columnStep;
       }
     });
     async function open(id, signal) {
       const token2 = ++viewSerial;
-      if (id) resetDetails();
+      const source = trace.consume(id) ?? (!signal && !id && origin?.back && origin.sampleId === current?.id ? origin : null);
+      sourceSerial++;
+      if (parked2 && dirty) {
+        parked2 = false;
+        if (!id || current?.id === id) {
+          if (source) {
+            try {
+              checkedSample(current, id, source.entryId);
+            } catch {
+              status("\u6837\u672C\u5173\u8054\u5DF2\u53D8\u5316\uFF0C\u4FDD\u7559\u4E86\u539F\u6709\u8F93\u5165\u3002\u8BF7\u5148\u4FDD\u5B58\u6216\u53D6\u6D88\uFF0C\u518D\u91CD\u65B0\u6253\u5F00\u6837\u672C\u3002");
+              return;
+            }
+          }
+          setOrigin(source);
+          if (current) {
+            showLocation(current);
+            showLinks(current);
+          }
+          status("\u5DF2\u4FDD\u7559\u4E0A\u6B21\u672A\u63D0\u4EA4\u7684\u6837\u672C\u8F93\u5165\u548C\u7B5B\u9009\u3002");
+          return;
+        }
+        if (!await mayReplace() || !isCurrent(token2)) {
+          if (isCurrent(token2)) status("\u5DF2\u4FDD\u7559\u539F\u6837\u672C\u548C\u672A\u63D0\u4EA4\u7684\u8F93\u5165\u3002");
+          return;
+        }
+      }
+      parked2 = false;
+      setOrigin(source);
+      if (id) {
+        resetDetails();
+        if (source?.canReturn && !source.canReturn()) {
+          setOrigin(null);
+          throw new Error("\u539F\u68C0\u6D4B\u5B54\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u56DE\u5230\u6392\u677F\u91CD\u65B0\u9009\u62E9\u3002");
+        }
+        if (!validId(id)) throw new Error("\u6837\u672C\u94FE\u63A5\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
+        context = null;
+        element4("sample-context").hidden = true;
+      }
       const result = await request("/api/samples", void 0, { signal });
       signal?.throwIfAborted();
       if (!isCurrent(token2)) return;
@@ -4519,11 +5041,15 @@
         const sample = await request("/api/samples/detail", { id }, { signal });
         signal?.throwIfAborted();
         if (!isCurrent(token2)) return;
-        workspace = sample.team_id ?? "private";
+        checkedSample(sample, id, source?.entryId);
+        const scope = sample.team_id ?? "private";
+        if (!settings2.workspaces.some((item) => (item.team_id ?? "private") === scope)) throw new Error("\u65E0\u6743\u8BBF\u95EE\u8BE5\u6837\u672C\u7A7A\u95F4\u3002");
+        workspace = scope;
         select.value = workspace;
         if (!await refreshList(signal, token2)) return;
         signal?.throwIfAborted();
-        await showSample(sample, signal, token2);
+        if (!isCurrent(token2) || dirty) return;
+        if (await showSample(sample, signal, token2)) element4("sample-detail-title").focus({ preventScroll: true });
         return;
       }
       select.value = workspace;
@@ -4534,9 +5060,11 @@
         if (previous) await loadSample(previous, signal, token2);
       }
       signal?.throwIfAborted();
+      if (!isCurrent(token2)) return;
       status(dirty ? "\u5C1A\u6709\u672A\u63D0\u4EA4\u7684\u8F93\u5165\uFF0C\u8BF7\u4FDD\u5B58\u6216\u4E3B\u52A8\u53D6\u6D88\u3002" : "\u6837\u672C\u53F0\u8D26\u5DF2\u8BFB\u53D6\uFF1B\u4E0D\u4F1A\u81EA\u52A8\u4E0B\u8F7D\u539F\u4EF6\u6216\u5BFC\u51FA\u6587\u4EF6\u3002");
     }
     function beginCreate(boxId = null, slot = "") {
+      ++viewSerial;
       dirty = false;
       element4("sample-create-form").reset();
       element4("sample-create-unit").value = "\xB5L";
@@ -4550,10 +5078,13 @@
       element4("sample-create-form").scrollIntoView({ block: "start" });
       element4("sample-create-code").focus({ preventScroll: true });
     }
-    async function loadSample(id, signal, token2 = viewSerial) {
+    async function loadSample(id, signal, token2 = ++viewSerial) {
+      if (!validId(id)) throw new Error("\u6837\u672C\u94FE\u63A5\u65E0\u6548\u3002");
       const value = await request("/api/samples/detail", { id }, { signal });
       signal?.throwIfAborted();
       if (!isCurrent(token2)) return;
+      checkedSample(value, id);
+      if ((value.team_id ?? "private") !== workspace) throw new Error("\u6837\u672C\u4E0D\u5C5E\u4E8E\u5F53\u524D\u7A7A\u95F4\u3002");
       await showSample(value, signal, token2);
     }
     function actionVisibility() {
@@ -4567,6 +5098,9 @@
     }
     async function showSample(value, signal, token2 = viewSerial) {
       if (!isCurrent(token2)) return false;
+      if (origin && origin.sampleId !== value.id) setOrigin(null);
+      parked2 = false;
+      ++sourceSerial;
       current = value;
       dirty = false;
       element4("sample-create-form").hidden = element4("sample-box-form").hidden = true;
@@ -4575,11 +5109,7 @@
       element4("sample-detail-summary").textContent = `${value.workspace} \xB7 ${value.quantity} ${value.unit} \xB7 ${value.status === "active" ? "\u4F7F\u7528\u4E2D" : "\u5DF2\u5F52\u6863"} \xB7 \u4FEE\u8BA2 ${value.revision} \xB7 \u7F16\u53F7\u4E0E\u5355\u4F4D\u56FA\u5B9A`;
       element4("sample-detail-title").tabIndex = -1;
       markCurrentSample();
-      const target = element4("sample-metadata");
-      target.replaceChildren();
-      for (const [label, text2] of [["\u7C7B\u522B", value.kind], ["\u6765\u6E90", value.origin], ["\u6279\u6B21", value.batch], ["\u91C7\u96C6\u65E5\u671F", value.collected_on], ["\u5907\u6CE8", value.notes], ["\u4F4D\u7F6E", value.box ? `${value.box.freezer} / ${value.box.rack} / ${value.box.name} / ${value.slot}` : "\u672A\u6307\u5B9A\u76D2\u4F4D"]]) {
-        target.append(node2("dt", label), node2("dd", text2 || "\u672A\u586B\u5199"));
-      }
+      showLocation(value);
       const lineage = element4("sample-lineage");
       lineage.replaceChildren(node2("h3", "\u5206\u88C5\u8C31\u7CFB"));
       if (value.parent) lineage.append(button("\u6BCD\u6837\u672C\uFF1A" + value.parent.code, async (event) => {
@@ -4603,42 +5133,58 @@
       for (const item of action.options) item.disabled = value.status === "archived" ? item.value !== "restore" : item.value === "restore";
       action.value = value.status === "archived" ? "restore" : "consume";
       actionVisibility();
-      const links = element4("sample-note-links");
-      links.replaceChildren();
-      for (const note of value.linked_notes) {
-        const paragraph = node2("p"), link = node2("a", note.title + (note.deleted ? "\uFF08\u56DE\u6536\u7AD9\uFF09" : ""));
-        link.href = "#entry/" + note.id;
-        paragraph.append(link, button("\u89E3\u9664\u6211\u7684\u5173\u8054", () => run(async () => {
-          await request("/api/samples/link", { id: current.id, revision: current.revision, entry_id: note.id, active: false });
-          await loadSample(current.id);
-          refreshNotePanel();
-        })));
-        links.append(paragraph);
-      }
-      if (!value.linked_notes.length) links.append(node2("p", "\u672C\u673A\u5C1A\u672A\u5173\u8054\u5B9E\u9A8C\u3002\u65E0\u6CD5\u8BFB\u53D6\u5176\u4ED6\u4EBA\u7684\u5B9E\u9A8C\u5173\u8054\u3002"));
+      showLinks(value);
       const events = element4("sample-events");
       events.replaceChildren();
       for (const event of value.events) {
         const article = node2("article", void 0, "team-event");
-        article.append(node2("strong", `\u4FEE\u8BA2 ${event.revision} \xB7 ${actionNames[event.kind]} \xB7 ${event.delta} ${value.unit} \u2192 ${event.balance} ${value.unit}`), node2("small", event.actor_name + " \xB7 " + event.owner.slice(0, 8) + " \xB7 " + event.created_at), node2("pre", event.reason));
-        const details = node2("details"), summary = node2("summary", "\u67E5\u770B\u5F53\u65F6\u7684\u8D44\u6599\u4E0E\u4F4D\u7F6E");
-        details.append(summary, node2("pre", JSON.stringify(event.data, null, 2)));
+        article.append(
+          node2("strong", `\u4FEE\u8BA2 ${event.revision} \xB7 ${actionNames[event.kind]} \xB7 ${event.delta} ${value.unit} \u2192 ${event.balance} ${value.unit}`),
+          node2("small", `${event.actor_name} \xB7 ${event.created_at}`),
+          node2("pre", event.reason)
+        );
+        const details = node2("details"), data = event.data;
+        const box = listing.boxes.find((item) => item.id === data.box_id);
+        const location2 = data.box_id && !box ? "\u539F\u51BB\u5B58\u76D2\u4E0D\u53EF\u7528" : storageLocation({ ...data, box });
+        details.append(node2("summary", "\u67E5\u770B\u5F53\u65F6\u7684\u8D44\u6599\u4E0E\u4F4D\u7F6E"), node2("pre", [
+          `${data.code} \xB7 ${data.name}`,
+          data.kind,
+          location2,
+          data.metadata?.origin,
+          data.metadata?.batch,
+          data.metadata?.collected_on,
+          data.metadata?.notes
+        ].filter(Boolean).join("\n")));
         article.append(details);
         events.append(article);
       }
-      await findNotes(signal);
+      let searchFailed = false;
+      try {
+        await findNotes(signal, token2);
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        if (!isCurrent(token2) || current !== value) return false;
+        searchFailed = true;
+        element4("sample-note-select").replaceChildren(option("", "\u8BF7\u91CD\u65B0\u641C\u7D22\u5B9E\u9A8C"));
+      }
       signal?.throwIfAborted();
-      if (!isCurrent(token2)) return false;
+      if (!isCurrent(token2) || current !== value) return false;
       element4("sample-detail").scrollIntoView({ block: "start" });
-      status("\u6837\u672C\u4E0E\u6D41\u6C34\u5DF2\u8BFB\u53D6\uFF1B\u81EA\u5DF1\u7684\u5B9E\u9A8C\u5173\u8054\u4E0D\u4F1A\u5411\u56E2\u961F\u516C\u5F00\u3002");
+      status(searchFailed ? "\u6837\u672C\u5DF2\u8BFB\u53D6\uFF0C\u5B9E\u9A8C\u5217\u8868\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u3002\u53EF\u7A0D\u540E\u91CD\u65B0\u641C\u7D22\u3002" : "\u5DF2\u8BFB\u53D6\u6837\u672C\u4E0E\u6D41\u6C34\u3002\u53EA\u6709\u4F60\u80FD\u67E5\u770B\u81EA\u5DF1\u5173\u8054\u7684\u5B9E\u9A8C\u3002");
       return true;
     }
-    async function findNotes(signal) {
-      const result = await request("/api/notebook?" + new URLSearchParams({ q: element4("sample-note-query").value, offset: "0" }), void 0, { signal });
+    async function findNotes(signal, token2 = viewSerial) {
+      const ticket = ++findSerial, query2 = element4("sample-note-query").value;
+      const result = await request("/api/notebook?" + new URLSearchParams({ q: query2, offset: "0" }), void 0, { signal });
       signal?.throwIfAborted();
+      if (ticket !== findSerial || !isCurrent(token2) || query2 !== element4("sample-note-query").value) return;
+      if (context && (notebook.getEntry()?.id !== context.id || notebook.getEntry()?.deleted)) {
+        context = null;
+        element4("sample-context").hidden = true;
+      }
       const select = element4("sample-note-select");
       select.replaceChildren(option("", "\u8BF7\u9009\u62E9\u81EA\u5DF1\u7684\u5B9E\u9A8C"));
-      for (const entry of result.entries) select.append(option(entry.id, entry.data.title));
+      for (const entry of result.entries) if (!entry.deleted && validId(entry.id)) select.append(option(entry.id, entry.data.title));
       if (context) {
         if (![...select.options].some((item) => item.value === context.id)) select.append(option(context.id, context.title));
         select.value = context.id;
@@ -4656,8 +5202,10 @@
       select.value = workspace;
       if (!await mayReplace(select)) return;
       run(async () => {
+        ++viewSerial;
         workspace = selected;
         select.value = workspace;
+        setOrigin(null);
         resetDetails();
         element4("sample-map-box").value = "";
         element4("sample-query").value = "";
@@ -4676,6 +5224,7 @@
     };
     element4("sample-box-new").onclick = async (event) => {
       if (!await mayReplace(event.currentTarget)) return;
+      ++viewSerial;
       dirty = false;
       element4("sample-box-form").reset();
       element4("sample-box-form").hidden = false;
@@ -4742,6 +5291,7 @@
       if (!target) return;
       const result = await request("/api/samples/link", { id: target.id, revision: target.revision, entry_id: element4("sample-note-select").value, active: true });
       if (!isCurrent(token2) || current !== target) return;
+      checkedSample(result, target.id, element4("sample-note-select").value);
       await showSample(result, void 0, token2);
       if (isCurrent(token2)) {
         refreshNotePanel();
@@ -4752,7 +5302,7 @@
       if (event.target.closest("form") && !event.target.closest("#sample-filter-form") && event.target.id !== "sample-note-query") dirty = true;
     });
     window.addEventListener("beforeunload", (event) => {
-      if (dirty || page.inert) {
+      if (dirty || page.inert || moving) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -4762,35 +5312,65 @@
     element4("note-template-binding").after(notePanel);
     async function renderNote(entry) {
       const serial = ++noteSerial;
+      const currentEntry = () => serial === noteSerial && notebook.getEntry()?.id === entry.id;
       notePanel.replaceChildren(node2("h3", "\u5173\u8054\u6837\u672C\uFF08\u4E0D\u4F1A\u5206\u4EAB\u6B64\u5B9E\u9A8C\uFF09"));
+      if (entry.deleted || !validId(entry.id)) {
+        notePanel.append(node2("p", "\u6062\u590D\u5B9E\u9A8C\u540E\u53EF\u67E5\u770B\u5173\u8054\u6837\u672C\u3002"));
+        return;
+      }
       try {
         const result = await request("/api/samples/for-note", { entry_id: entry.id });
-        if (serial !== noteSerial) return;
-        for (const sample of result.samples) notePanel.append(button(sample.code + " \xB7 " + sample.name, () => window.ColorLensNotebook.openPage("samples", sample.id).catch((error) => toast(error.message, true))));
+        if (!currentEntry()) return;
+        for (const sample of result.samples) {
+          if (!validId(sample.id)) continue;
+          notePanel.append(button(`${sample.code} \xB7 ${sample.name}`, async () => {
+            if (!currentEntry()) return;
+            try {
+              await openFromNote({ entryId: entry.id, sampleId: sample.id });
+            } catch (error) {
+              if (currentEntry()) toast(error.message, true);
+            }
+          }));
+        }
         if (!result.samples.length) notePanel.append(node2("p", "\u5C1A\u672A\u5173\u8054\u6837\u672C\u3002"));
       } catch (error) {
-        if (serial === noteSerial) notePanel.append(node2("p", error.message));
+        if (currentEntry()) notePanel.append(node2("p", error.message));
       }
     }
     function refreshNotePanel() {
-      const entry = window.ColorLensNotebook.getEntry();
+      const entry = notebook.getEntry();
       if (entry) renderNote(entry);
     }
-    const shortcut = button("\u5173\u8054\u6837\u672C", () => run(async () => {
-      await window.ColorLensNotebook.flush();
-      const entry = window.ColorLensNotebook.getEntry();
-      context = { id: entry.id, title: entry.data.title };
-      element4("sample-context").hidden = false;
-      element4("sample-context").textContent = "\u6B63\u5728\u5173\u8054\u81EA\u5DF1\u7684\u5B9E\u9A8C\uFF1A" + context.title + "\u3002\u9009\u62E9\u6837\u672C\u540E\uFF0C\u5728\u201C\u4EC5\u6211\u53EF\u89C1\u7684\u5B9E\u9A8C\u5173\u8054\u201D\u786E\u8BA4\u3002";
-      await window.ColorLensNotebook.openPage("samples");
-    }));
+    const shortcut = button("\u5173\u8054\u6837\u672C", async () => {
+      const id = notebook.getEntry()?.id, token2 = viewSerial;
+      try {
+        await notebook.flush();
+        const entry = notebook.getEntry();
+        if (viewSerial !== token2 || !id || entry?.id !== id || entry.deleted) return;
+        context = { id: entry.id, title: entry.data.title };
+        element4("sample-context").hidden = false;
+        element4("sample-context").textContent = `\u6B63\u5728\u5173\u8054\u5B9E\u9A8C\u201C${context.title}\u201D\u3002\u9009\u62E9\u6837\u672C\u540E\uFF0C\u5728\u201C\u5173\u8054\u5B9E\u9A8C\u201D\u4E2D\u786E\u8BA4\u3002`;
+        await notebook.openPage("samples");
+      } catch (error) {
+        toast(error.message, true);
+      }
+    });
     shortcut.id = "note-link-sample";
-    document.getElementById("note-tool-list").append(shortcut);
+    element4("note-tool-list").append(shortcut);
     function leave() {
       viewSerial++;
-      dirty = false;
+      mapSerial++;
+      findSerial++;
+      sourceSerial++;
+      if (!parked2) {
+        dirty = false;
+        if (!page.hidden) {
+          context = null;
+          element4("sample-context").hidden = true;
+        }
+      }
     }
-    return { open, mayReplace, leave, renderNote };
+    return { open, openFromPlate, openFromNote, mayReplace, mayLeave: () => !moving && !page.inert && (parked2 || mayReplace()), leave, renderNote };
   }
 
   // engine/web/inventory.mjs
@@ -4836,7 +5416,7 @@
     <form id="purchase-create-form" hidden><h2>\u63D0\u4EA4\u5355\u54C1\u91C7\u8D2D\u7533\u8BF7</h2><p>\u6279\u51C6\u6570\u91CF\u3001\u5355\u4F4D\u4E0E\u9884\u8BA1\u603B\u989D\u4FDD\u5B58\u540E\u56FA\u5B9A\uFF1B\u586B\u5199\u9519\u8BEF\u53EF\u53D6\u6D88\u540E\u91CD\u65B0\u7533\u8BF7\uFF0C\u4E0D\u8986\u76D6\u5386\u53F2\u3002\u603B\u989D\u4E3A\u4EBA\u6C11\u5E01\u4F30\u8BA1\u503C\uFF0C\u4E0D\u662F\u5355\u4EF7\u6216\u5B9E\u9645\u4ED8\u6B3E\u3002</p><div class="sample-fields"><label>\u54C1\u540D<input id="purchase-create-name" maxlength="120" required></label><label>\u5382\u5BB6<input id="purchase-create-manufacturer" maxlength="200"></label><label>\u8D27\u53F7<input id="purchase-create-catalogue" maxlength="100"></label><label>\u4F9B\u5E94\u5546\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="purchase-create-supplier" maxlength="200"></label><label>\u7533\u8BF7\u6570\u91CF<input id="purchase-create-quantity" inputmode="decimal" maxlength="16" required></label><label>\u5355\u4F4D<select id="purchase-create-unit"></select></label><label>\u9884\u8BA1\u603B\u989D CNY\uFF08\u672A\u4F30\u4EF7\u53EF\u586B 0\uFF09<input id="purchase-create-estimated" inputmode="decimal" maxlength="12" value="0.00" required></label><label>\u5907\u6CE8<textarea id="purchase-create-notes" maxlength="4000" rows="2"></textarea></label></div><label>\u7533\u8BF7\u539F\u56E0<textarea id="purchase-create-reason" maxlength="2000" rows="3" required></textarea></label><label class="cloud-consent"><input id="purchase-consent" type="checkbox" required> \u6211\u6709\u6743\u5C06\u4EE5\u4E0A\u91C7\u8D2D\u8D44\u6599\u4E0E\u9884\u8BA1\u603B\u989D\u63D0\u4EA4\u7ED9\u5F53\u524D\u56E2\u961F\u7684\u6240\u6709\u6210\u5458\u3002</label><div class="cloud-actions"><button class="button primary">\u63D0\u4EA4\u5F85\u5BA1\u6279\u7533\u8BF7</button><button id="purchase-create-cancel" type="button" class="button secondary">\u53D6\u6D88</button></div></form>
     <h2>\u6279\u6B21\u4E0E\u63D0\u9192</h2><form id="inventory-filter-form" class="sample-filters"><label>\u641C\u7D22\u7F16\u53F7 / \u54C1\u540D / \u6279\u6B21 / \u8D27\u53F7<input id="inventory-query" type="search" maxlength="200"></label><label>\u72B6\u6001<select id="inventory-state"><option value="active">\u4F7F\u7528\u4E2D</option><option value="archived">\u5DF2\u5F52\u6863</option><option value="all">\u5168\u90E8</option></select></label><label>\u63D0\u9192<select id="inventory-alert-filter"><option value="all">\u5168\u90E8</option><option value="low">\u4F4E\u5E93\u5B58</option><option value="expired">\u5DF2\u8FC7\u671F</option><option value="soon">\u4ECA\u65E5 / 30 \u5929\u5185\u5230\u671F</option><option value="unknown">\u6709\u6548\u671F\u672A\u767B\u8BB0</option></select></label><button class="button secondary">\u7B5B\u9009</button></form><p id="inventory-count"></p><div id="inventory-list" class="template-catalog"></div>
     <section id="inventory-detail" hidden><div class="dialog-header"><h2 id="inventory-detail-title"></h2><div class="cloud-actions"><button id="inventory-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u6279\u6B21</button><button id="inventory-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u6279\u6B21 JSON</button></div></div><p id="inventory-detail-summary"></p><dl id="inventory-metadata" class="analysis-snapshot-meta"></dl>
-    <form id="inventory-action-form"><h3>\u8BB0\u5F55\u5E93\u5B58\u53D8\u5316</h3><label>\u64CD\u4F5C<select id="inventory-action"><option value="consume">\u6B63\u5E38\u9886\u7528</option><option value="add">\u8865\u5165\u540C\u4E00\u6279\u6B21</option><option value="correct">\u76D8\u70B9\u6821\u6B63\u4E3A\u6307\u5B9A\u4F59\u91CF</option><option value="dispose">\u62A5\u5E9F / \u635F\u8017</option><option value="edit">\u4FEE\u8BA2\u540D\u79F0/\u9608\u503C/\u65E5\u671F/\u4F4D\u7F6E</option><option value="retire">\u8017\u5C3D\u540E\u5F52\u6863</option><option value="restore">\u6062\u590D\u5F52\u6863\u6279\u6B21</option></select></label><label id="inventory-action-quantity-label">\u672C\u6B21\u53D8\u5316\u91CF<input id="inventory-action-quantity" inputmode="decimal" maxlength="16"></label><div id="inventory-action-metadata" class="sample-fields">${metadataFields2("inventory-edit")}</div><label>\u64CD\u4F5C\u539F\u56E0<textarea id="inventory-action-reason" maxlength="2000" rows="3" required></textarea></label><button class="button primary">\u4FDD\u5B58\u5E93\u5B58\u6D41\u6C34</button></form><h3>\u6765\u6E90\u5230\u8D27\u8BB0\u5F55</h3><div id="inventory-receipts"></div><h3>\u6279\u6B21\u64CD\u4F5C\u6D41\u6C34</h3><div id="inventory-events"></div></section>
+    <form id="inventory-action-form"><h3>\u8BB0\u5F55\u5E93\u5B58\u53D8\u5316</h3><label>\u64CD\u4F5C<select id="inventory-action"><option value="consume">\u6B63\u5E38\u9886\u7528</option><option value="add">\u8865\u5165\u540C\u4E00\u6279\u6B21</option><option value="correct">\u76D8\u70B9\u6821\u6B63\u4E3A\u6307\u5B9A\u4F59\u91CF</option><option value="dispose">\u62A5\u5E9F / \u635F\u8017</option><option value="edit">\u4FEE\u8BA2\u540D\u79F0/\u9608\u503C/\u65E5\u671F/\u4F4D\u7F6E</option><option value="retire">\u8017\u5C3D\u540E\u5F52\u6863</option><option value="restore">\u6062\u590D\u5F52\u6863\u6279\u6B21</option></select></label><label id="inventory-link-label">\u5173\u8054\u5B9E\u9A8C\uFF08\u9009\u586B\uFF09<select id="inventory-entry"><option value="">\u6682\u4E0D\u5173\u8054</option></select></label><label id="inventory-action-quantity-label">\u672C\u6B21\u53D8\u5316\u91CF<input id="inventory-action-quantity" inputmode="decimal" maxlength="16"></label><div id="inventory-action-metadata" class="sample-fields">${metadataFields2("inventory-edit")}</div><label>\u64CD\u4F5C\u539F\u56E0<textarea id="inventory-action-reason" maxlength="2000" rows="3" required></textarea></label><button class="button primary">\u4FDD\u5B58\u5E93\u5B58\u6D41\u6C34</button></form><h3>\u6765\u6E90\u5230\u8D27\u8BB0\u5F55</h3><div id="inventory-receipts"></div><h3>\u6279\u6B21\u64CD\u4F5C\u6D41\u6C34</h3><div id="inventory-events"></div></section>
     <h2>\u56E2\u961F\u91C7\u8D2D</h2><p>\u6B64\u5904\u4E0D\u53D7\u4E0A\u65B9\u5E93\u5B58\u7B5B\u9009\u5F71\u54CD\uFF1B\u63D0\u9192\u53EA\u5728\u9875\u9762\u663E\u793A\uFF0C\u4E0D\u53D1\u9001\u90AE\u4EF6\u6216\u901A\u77E5\u3002</p><div id="purchase-list" class="template-catalog"></div><section id="purchase-detail" hidden><div class="dialog-header"><h2 id="purchase-detail-title"></h2><div class="cloud-actions"><button id="purchase-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u7533\u8BF7</button><button id="purchase-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u7533\u8BF7 JSON</button></div></div><p id="purchase-detail-summary"></p><pre id="purchase-metadata"></pre><form id="purchase-action-form"><h3>\u5BA1\u6279 / \u5904\u7406</h3><label>\u64CD\u4F5C<select id="purchase-action"></select></label><label>\u8BF4\u660E<textarea id="purchase-action-reason" maxlength="2000" rows="3" required></textarea></label><button class="button primary">\u4FDD\u5B58\u91C7\u8D2D\u5904\u7406</button></form>
     <form id="inventory-receive-form"><h3>\u4EBA\u5DE5\u786E\u8BA4\u5230\u8D27\u5E76\u5165\u5E93</h3><p class="cloud-warning">\u5230\u8D27\u7F16\u53F7\u5728\u672C\u7533\u8BF7\u5185\u552F\u4E00\u3002\u540C\u7F16\u53F7\u540C\u6570\u636E\u91CD\u8BD5\u4E0D\u4F1A\u91CD\u590D\u5165\u5E93\uFF0C\u6539\u52A8\u6570\u636E\u5219\u62D2\u7EDD\u3002\u7F51\u7EDC\u5F02\u5E38\u8BF7\u4FDD\u7559\u539F\u7F16\u53F7\u91CD\u8BD5\uFF0C\u4E0D\u8981\u91CD\u65B0\u7F16\u4E00\u4E2A\u7F16\u53F7\u3002\u5165\u5E93\u53EA\u8BB0\u5F55\u4EBA\u5DE5\u58F0\u660E\uFF0C\u4E0D\u7B49\u4E8E\u8D28\u91CF\u68C0\u9A8C\u6216\u771F\u5B9E\u4ED8\u6B3E\u3002</p><div class="sample-fields"><label>\u5230\u8D27\u7F16\u53F7\uFF08\u5982 DELIVERY-001\uFF09<input id="receive-reference" maxlength="60" required></label><label>\u672C\u6B21\u5230\u8D27\u6570\u91CF<input id="receive-quantity" inputmode="decimal" maxlength="16" required></label><label>\u5165\u5E93\u65B9\u5F0F<select id="receive-mode"><option value="new">\u5EFA\u7ACB\u65B0\u6279\u6B21\u53F0\u8D26</option><option value="existing">\u8865\u5165\u5DF2\u6709\u5339\u914D\u6279\u6B21</option></select></label></div><label id="receive-existing-label">\u76EE\u6807\u6279\u6B21\uFF08\u540C\u5355\u4F4D\u3001\u5382\u5BB6/\u8D27\u53F7\uFF1B\u65E0\u8D27\u53F7\u65F6\u8FD8\u9700\u540C\u540D\uFF09<select id="receive-lot"></select></label><div id="receive-new-fields" class="sample-fields"><label>\u65B0\u6279\u6B21\u53F0\u8D26\u7F16\u53F7<input id="receive-code" maxlength="60" required></label><label>\u5B9E\u9645\u5230\u8D27\u6279\u6B21<input id="receive-lot-number" maxlength="100" required></label><label>\u6709\u6548\u671F<input id="receive-expires" type="date"></label><label>\u4F4E\u5E93\u5B58\u9608\u503C<input id="receive-minimum" inputmode="decimal" maxlength="16" value="0" required></label><label>\u5B58\u653E\u4F4D\u7F6E / \u6761\u4EF6<input id="receive-storage" maxlength="200"></label><label>\u672C\u6279\u6B21\u5907\u6CE8<textarea id="receive-notes" maxlength="4000" rows="2"></textarea></label></div><label>\u5230\u8D27\u8BF4\u660E<textarea id="receive-reason" maxlength="2000" rows="3" required></textarea></label><button class="button primary">\u786E\u8BA4\u5230\u8D27\u5E76\u5165\u5E93</button></form><h3>\u5206\u6279\u5230\u8D27</h3><div id="purchase-receipts"></div><h3>\u7533\u8BF7\u4E0E\u5BA1\u6279\u6D41\u6C34</h3><div id="purchase-events"></div></section>`;
     document.querySelector("main").append(page);
@@ -4909,6 +5489,10 @@
         const balance = unit ? ` \xB7 ${event.delta} ${unit} \u2192 ${event.balance} ${unit}` : "";
         const time = node3("time", dateTime.format(new Date(event.created_at)));
         time.dateTime = event.created_at;
+        if (event.entry_id) {
+          item.dataset.usageId = event.id;
+          item.append(button2("\u6253\u5F00\u9886\u7528\u5B9E\u9A8C \xB7 " + event.entry_id.slice(0, 8), () => window.ColorLensFlow.openEntry(event.entry_id)));
+        }
         item.append(node3("strong", title + balance), time, node3("small", event.actor_name + " \xB7 " + event.owner.slice(0, 8)), node3("p", event.reason, "inventory-event-reason"));
         const details = node3("details");
         details.append(node3("summary", "\u67E5\u770B\u5F53\u65F6\u7684\u53F0\u8D26\u5FEB\u7167"), node3("pre", JSON.stringify(event.data, null, 2)));
@@ -5138,6 +5722,9 @@
     }
     function inventoryActionVisibility() {
       const action = element5("inventory-action").value, numeric = ["consume", "add", "correct", "dispose"].includes(action);
+      const canLink = action === "consume" && !selected?.record.team_id;
+      element5("inventory-link-label").hidden = !canLink;
+      if (!canLink) element5("inventory-entry").value = "";
       element5("inventory-action-quantity-label").hidden = !numeric;
       element5("inventory-action-quantity").disabled = !numeric;
       element5("inventory-action-quantity").required = numeric;
@@ -5154,6 +5741,18 @@
       element5("inventory-detail-summary").textContent = `${record.workspace} \xB7 ${record.quantity} ${record.unit} \xB7 ${record.status === "active" ? "\u4F7F\u7528\u4E2D" : "\u5DF2\u5F52\u6863"} \xB7 \u4FEE\u8BA2 ${record.revision} \xB7 ${record.alerts.low_stock ? "\u4F4E\u5E93\u5B58 \xB7 " : ""}${expiryNames[record.alerts.expiry]}`;
       element5("inventory-detail-title").tabIndex = -1;
       markCurrentRecord();
+      const link = element5("inventory-entry");
+      link.replaceChildren(new Option("\u6682\u4E0D\u5173\u8054", ""));
+      if (!record.team_id) request("/api/flow/index").then(({ entries }) => {
+        if (selected?.record !== record) return;
+        for (const e of entries) {
+          const opt = new Option(e.title + " \xB7 " + (e.date || "\u672A\u586B\u65E5\u671F") + " \xB7 " + e.id.slice(0, 8), e.id);
+          opt.dataset.revision = String(e.revision);
+          link.append(opt);
+        }
+      }).catch(() => {
+        if (selected?.record === record) link.options[0].textContent = "\u672A\u80FD\u8BFB\u53D6\u5B9E\u9A8C\uFF0C\u6682\u4E0D\u5173\u8054";
+      });
       const metadata = element5("inventory-metadata");
       metadata.replaceChildren();
       for (const [label, value] of [["\u5382\u5BB6", record.manufacturer], ["\u8D27\u53F7", record.catalogue], ["\u6279\u6B21", record.lot], ["\u6709\u6548\u671F", record.expires_on], ["\u5F00\u5C01\u65E5\u671F", record.opened_on], ["\u4F4D\u7F6E / \u6761\u4EF6", record.storage], ["\u5907\u6CE8", record.notes]]) metadata.append(node3("dt", label), node3("dd", value || "\u672A\u586B\u5199"));
@@ -5308,7 +5907,7 @@
     element5("inventory-action-form").onsubmit = (event) => run.submit(event, async () => {
       const token2 = viewSerial, target = selected?.record;
       if (!target) return;
-      const record = await request("/api/inventory/action", { id: target.id, revision: target.revision, action: element5("inventory-action").value, quantity: element5("inventory-action-quantity").value, ...readMetadata("inventory-edit"), reason: element5("inventory-action-reason").value });
+      const record = await request("/api/inventory/action", { id: target.id, revision: target.revision, action: element5("inventory-action").value, entry_id: element5("inventory-entry").value || null, entry_revision: Number(element5("inventory-entry").selectedOptions[0]?.dataset.revision) || null, quantity: element5("inventory-action-quantity").value, ...readMetadata("inventory-edit"), reason: element5("inventory-action-reason").value });
       if (!isCurrent(token2) || selected?.record !== target) return;
       await afterMutation("lot", record, token2);
       if (isCurrent(token2)) status("\u5E93\u5B58\u53D8\u5316\u5DF2\u4FDD\u5B58\u4E3A\u65B0\u6D41\u6C34\u3002");
@@ -5415,10 +6014,10 @@
     page.tabIndex = -1;
     page.setAttribute("aria-labelledby", "equipment-title");
     page.innerHTML = `<div class="dialog-header"><div><h1 id="equipment-title">\u8BBE\u5907\u4E0E\u9884\u7EA6</h1><p>\u6309\u7A7A\u95F2\u65F6\u6BB5\u9884\u7EA6\uFF0C\u6309\u5B9E\u9645\u4F7F\u7528\u8865\u5145\u8BB0\u5F55\u3002</p></div><a href="#notebook" class="button secondary">\u8FD4\u56DE\u6211\u7684\u5B9E\u9A8C</a></div><p class="cloud-warning">\u672C\u673A\u8BBE\u5907\u53F0\u8D26\u548C\u9884\u7EA6\u4EC5\u4F9B\u4E2A\u4EBA\u5B89\u6392\u3002\u65F6\u95F4\u6309\u7535\u8111\u672C\u5730\u65F6\u533A\u8F93\u5165\uFF0C\u4FDD\u5B58\u4E3A UTC\u3002</p><p id="equipment-status" class="cloud-status" role="status" aria-live="polite"></p><label>\u8BBE\u5907\u7A7A\u95F4<select id="equipment-workspace"><option value="private">\u6211\u7684\u79C1\u6709\u8BBE\u5907</option></select></label><p id="equipment-role"></p><div class="cloud-actions"><button id="equipment-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u8BBE\u5907</button><button id="equipment-new" type="button" class="button primary" data-optic="create">\u767B\u8BB0\u8BBE\u5907</button></div>
-    <form id="equipment-create-form" hidden><h2>\u767B\u8BB0\u8BBE\u5907</h2><div class="sample-fields"><label>\u552F\u4E00\u8BBE\u5907\u7F16\u53F7<input id="equipment-create-code" maxlength="60" required></label>${fields("equipment-create")}</div><label id="equipment-consent-label" class="cloud-consent"><input id="equipment-consent" type="checkbox"> \u6211\u6709\u6743\u5411\u5F53\u524D\u56E2\u961F\u767B\u8BB0\u6B64\u8BBE\u5907\uFF0C\u9884\u7EA6\u7528\u9014\u548C\u4F7F\u7528\u8BB0\u5F55\u5BF9\u6574\u4E2A\u56E2\u961F\u53EF\u89C1\u3002</label><div class="cloud-actions"><button class="button primary">\u4FDD\u5B58\u8BBE\u5907</button><button id="equipment-create-cancel" type="button" class="button secondary">\u53D6\u6D88</button></div></form><div id="equipment-list" class="template-catalog"></div>
+    <form id="equipment-create-form" hidden><h2>\u767B\u8BB0\u8BBE\u5907</h2><div class="sample-fields"><label>\u552F\u4E00\u8BBE\u5907\u7F16\u53F7<input id="equipment-create-code" maxlength="60" required></label>${fields("equipment-create")}</div><label id="equipment-consent-label" class="cloud-consent"><input id="equipment-consent" type="checkbox"> \u6211\u6709\u6743\u5411\u5F53\u524D\u56E2\u961F\u767B\u8BB0\u6B64\u8BBE\u5907\uFF0C\u9884\u7EA6\u7528\u9014\u548C\u4F7F\u7528\u8BB0\u5F55\u5BF9\u6574\u4E2A\u56E2\u961F\u53EF\u89C1\u3002</label><div class="cloud-actions"><button class="button primary">\u4FDD\u5B58\u8BBE\u5907</button><button id="equipment-create-cancel" type="button" class="button secondary">\u53D6\u6D88</button></div></form><div class="flow-equipment-filter"><label>\u5730\u70B9<select id="equipment-location-filter"><option value="">\u5168\u90E8\u5730\u70B9</option></select></label><label>\u8BBE\u5907\u6216\u529F\u80FD<input type="search" id="equipment-find" placeholder="\u6309\u540D\u79F0\u3001\u7F16\u53F7\u3001\u578B\u53F7\u6216\u8BBE\u5907\u8BF4\u660E\u67E5\u627E"></label><span id="equipment-found" role="status"></span></div><div id="equipment-list" class="template-catalog"></div>
     <section id="equipment-detail" hidden><div class="dialog-header"><h2 id="equipment-detail-title"></h2><div class="cloud-actions"><button id="equipment-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u8BBE\u5907</button><button id="equipment-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u8BBE\u5907 JSON</button></div></div><p id="equipment-detail-summary"></p><pre id="equipment-metadata"></pre>
     <form id="equipment-manage-form"><h3>\u8BBE\u5907\u7EF4\u62A4\u4E0E\u4FEE\u8BA2</h3><label>\u64CD\u4F5C<select id="equipment-action"><option value="edit">\u4FEE\u8BA2\u8BBE\u5907\u8D44\u6599</option><option value="maintenance">\u8FDB\u5165\u7EF4\u62A4</option><option value="available">\u6062\u590D\u53EF\u9884\u7EA6</option><option value="retire">\u9000\u5F79</option></select></label><div id="equipment-edit-fields" class="sample-fields">${fields("equipment-edit")}</div><label>\u539F\u56E0<textarea id="equipment-manage-reason" rows="2" maxlength="1000" required></textarea></label><p>\u7EF4\u62A4/\u9000\u5F79\u524D\u987B\u660E\u786E\u53D6\u6D88\u6240\u6709\u672A\u7ED3\u675F\u9884\u7EA6\uFF0C\u4E0D\u4F1A\u9759\u9ED8\u53D6\u6D88\u522B\u4EBA\u7684\u5B89\u6392\u3002</p><button class="button secondary">\u4FDD\u5B58\u8BBE\u5907\u53D8\u5316</button></form>
-    <form id="equipment-book-form"><h3>\u9884\u7EA6\u4F7F\u7528</h3><p>\u6700\u77ED 1 \u5206\u949F\uFF0C\u6700\u957F 7 \u5929\uFF0C\u672A\u6765\u4E00\u5E74\u5185\uFF1B\u5141\u8BB8\u8865\u767B\u521A\u5F00\u59CB\u7684 15 \u5206\u949F\u3002\u76F8\u90BB\u65F6\u6BB5\u53EF\u9884\u7EA6\uFF0C\u91CD\u53E0\u65F6\u6BB5\u4F1A\u88AB\u6570\u636E\u5E93\u62D2\u7EDD\u3002\u4FEE\u6539\u65F6\u6BB5\u8BF7\u5148\u53D6\u6D88\u65E7\u9884\u7EA6\u518D\u65B0\u5EFA\u3002</p><div class="sample-fields"><label>\u5F00\u59CB\u65F6\u95F4\uFF08\u7535\u8111\u672C\u5730\uFF09<input id="equipment-book-start" type="datetime-local" required></label><label>\u7ED3\u675F\u65F6\u95F4\uFF08\u7535\u8111\u672C\u5730\uFF09<input id="equipment-book-end" type="datetime-local" required></label></div><label>\u9884\u7EA6\u7528\u9014\uFF08\u56E2\u961F\u5185\u53EF\u89C1\uFF09<textarea id="equipment-book-purpose" maxlength="500" rows="2" required></textarea></label><button class="button primary">\u786E\u8BA4\u9884\u7EA6</button></form>
+    <form id="equipment-book-form"><h3>\u9884\u7EA6\u4F7F\u7528</h3><p>\u6700\u77ED 1 \u5206\u949F\uFF0C\u6700\u957F 7 \u5929\uFF0C\u672A\u6765\u4E00\u5E74\u5185\uFF1B\u5141\u8BB8\u8865\u767B\u521A\u5F00\u59CB\u7684 15 \u5206\u949F\u3002\u76F8\u90BB\u65F6\u6BB5\u53EF\u9884\u7EA6\uFF0C\u91CD\u53E0\u65F6\u6BB5\u4F1A\u88AB\u6570\u636E\u5E93\u62D2\u7EDD\u3002\u4FEE\u6539\u65F6\u6BB5\u8BF7\u5148\u53D6\u6D88\u65E7\u9884\u7EA6\u518D\u65B0\u5EFA\u3002</p><div class="sample-fields"><label>\u5F00\u59CB\u65F6\u95F4\uFF08\u7535\u8111\u672C\u5730\uFF09<input id="equipment-book-start" type="datetime-local" required></label><label>\u7ED3\u675F\u65F6\u95F4\uFF08\u7535\u8111\u672C\u5730\uFF09<input id="equipment-book-end" type="datetime-local" required></label></div><label>\u5173\u8054\u5B9E\u9A8C\uFF08\u9009\u586B\uFF09<select id="equipment-book-entry"><option value="">\u6682\u4E0D\u5173\u8054</option></select></label><label>\u9884\u7EA6\u7528\u9014\uFF08\u9009\u586B\uFF09<textarea id="equipment-book-purpose" maxlength="500" rows="2"></textarea></label><button class="button primary">\u786E\u8BA4\u9884\u7EA6</button></form>
     <section class="equipment-agenda" aria-labelledby="equipment-agenda-title"><div class="equipment-agenda-heading"><h3 id="equipment-agenda-title">\u4E03\u5929\u9884\u7EA6</h3><button id="equipment-jump-book" type="button" class="button primary" hidden>\u586B\u5199\u9884\u7EA6</button></div><div class="equipment-week-controls"><label>\u8D77\u59CB\u65E5\u671F<input id="equipment-week" type="date"></label><label>\u9884\u7EA6\u72B6\u6001<select id="equipment-booking-state"><option value="all">\u5168\u90E8</option><option value="confirmed">\u5DF2\u9884\u7EA6</option><option value="cancelled">\u5DF2\u53D6\u6D88</option><option value="completed">\u5DF2\u5B8C\u6210</option></select></label><div class="equipment-week-actions"><button id="equipment-week-prev" type="button" class="button secondary">\u524D\u4E03\u5929</button><button id="equipment-week-today" type="button" class="button secondary">\u4ECE\u4ECA\u5929\u8D77</button><button id="equipment-week-next" type="button" class="button secondary">\u540E\u4E03\u5929</button></div></div><p id="equipment-booking-count" class="cloud-status" role="status"></p><ol id="equipment-days" aria-label="\u4E03\u5929\u9884\u7EA6\u6570\u91CF"></ol><div id="equipment-bookings"></div></section>
     <form id="equipment-booking-action-form" hidden><h3 id="equipment-booking-action-title">\u5904\u7406\u9884\u7EA6</h3><label>\u64CD\u4F5C<select id="equipment-booking-action"><option value="cancel">\u53D6\u6D88\u9884\u7EA6</option><option value="complete">\u586B\u5199\u5B9E\u9645\u4F7F\u7528\u8BB0\u5F55</option></select></label><div id="equipment-actual-fields" class="sample-fields"><label>\u5B9E\u9645\u5F00\u59CB\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="equipment-actual-start" type="datetime-local" required></label><label>\u5B9E\u9645\u7ED3\u675F\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="equipment-actual-end" type="datetime-local" required></label></div><label>\u8BF4\u660E<textarea id="equipment-booking-reason" maxlength="1000" rows="2" required></textarea></label><button class="button primary">\u4FDD\u5B58\u9884\u7EA6\u5904\u7406</button></form><h3>\u64CD\u4F5C\u8BB0\u5F55</h3><p id="equipment-events-count"></p><div id="equipment-events"></div></section>`;
     document.querySelector("main").append(page);
@@ -5447,6 +6046,80 @@
       status(error.message);
       toast(error.message, true);
     });
+    const filter = element6("equipment-find"), locationFilter = element6("equipment-location-filter");
+    function filterDevices() {
+      const q = filter.value.trim().toLocaleLowerCase();
+      let found = 0;
+      const cards = element6("equipment-list").querySelectorAll("[data-device-id]");
+      for (const card of cards) {
+        const device = listing.devices.find((x) => x.id === card.dataset.deviceId);
+        card.hidden = !device || locationFilter.value !== "" && locationFilter.value !== device.location || ![device.name, device.code, device.notes, device.model, device.location].join(" ").toLocaleLowerCase().includes(q);
+        if (!card.hidden) found++;
+      }
+      element6("equipment-found").textContent = found + " \u53F0\u8BBE\u5907";
+    }
+    filter.oninput = filterDevices;
+    locationFilter.onchange = filterDevices;
+    function showSlots(day) {
+      const target = element6("equipment-slots"), form = element6("equipment-book-form");
+      target.replaceChildren();
+      target.hidden = form.hidden;
+      if (form.hidden || !day) return;
+      const id = current.id, revision = current.revision;
+      const start = /* @__PURE__ */ new Date(day + "T00:00:00"), limit2 = moveDate(start, 1).getTime();
+      const caption = node4("p", day + " \xB7 \u6BCF\u683C 30 \u5206\u949F\uFF0C\u70B9\u9009\u540E\u53EF\u4FEE\u6539\u8D77\u6B62\u65F6\u95F4\u3002\u5DF2\u5360\u7528\u548C\u8FC7\u53BB\u7684\u65F6\u6BB5\u4E0D\u53EF\u9009\u3002");
+      target.append(caption);
+      const grid = node4("div", void 0, "slot-grid");
+      const now2 = Date.now();
+      let first2 = false;
+      for (let t = start.getTime(); t < limit2; t += 18e5) {
+        const end = t + 18e5;
+        const conflict = current.bookings.some((b) => b.status === "confirmed" && b.starts_at < end && b.ends_at > t);
+        const label = displayClock.format(t);
+        const slot = button3(label, () => {
+          if (current?.id !== id || current.revision !== revision || page.inert || form.hidden) return;
+          if (t < Date.now() - 9e5) {
+            showSlots(day);
+            return;
+          }
+          element6("equipment-book-start").value = localInput(t);
+          element6("equipment-book-end").value = localInput(end);
+          dirty = true;
+          form.scrollIntoView({ block: "center" });
+          element6("equipment-book-start").focus({ preventScroll: true });
+          status("\u5DF2\u586B\u5165 " + day + " " + label + " \u7684\u65F6\u6BB5\u3002\u786E\u8BA4\u9884\u7EA6\u540E\u624D\u4F1A\u5199\u5165\u53F0\u8D26\u3002");
+        });
+        slot.disabled = conflict || t < now2 - 9e5 || t > now2 + 365 * 864e5;
+        slot.title = label + (conflict ? " \xB7 \u5DF2\u5360\u7528" : slot.disabled ? " \xB7 \u4E0D\u53EF\u9009" : " \xB7 \u53EF\u9009");
+        slot.setAttribute("aria-label", slot.title);
+        if (!first2 && !slot.disabled) {
+          slot.dataset.first = "true";
+          first2 = true;
+        }
+        grid.append(slot);
+      }
+      target.append(grid);
+      grid.querySelector("[data-first]")?.focus({ preventScroll: true });
+    }
+    async function trackUsage(device, item, invoker) {
+      const action = item.started_at ? "return" : "start", label = item.started_at ? "\u5F52\u8FD8\u8BBE\u5907" : "\u5F00\u59CB\u4F7F\u7528";
+      if (!await mayReplace(invoker) || current !== device) return;
+      const question = device.code + " \xB7 " + device.name + "\uFF0C\u9884\u7EA6 " + displayTime(item.start) + "\u3002" + (item.started_at ? "\u5C06\u4EE5\u5F53\u524D\u65F6\u95F4\u7ED3\u675F\u4F7F\u7528\u5E76\u91CA\u653E\u5269\u4F59\u65F6\u6BB5\u3002" : "\u5C06\u4EE5\u5F53\u524D\u65F6\u95F4\u767B\u8BB0\u4F7F\u7528\u3002\u6B64\u64CD\u4F5C\u53EA\u8BB0\u5F55\u672C\u673A\u53F0\u8D26\u3002");
+      if (!await confirmWorkspaceAction(page, label, question, invoker) || current !== device) return;
+      await run(async () => {
+        if (current !== device) return;
+        const requestBody = {
+          id: device.id,
+          revision: device.revision,
+          booking_id: item.id,
+          booking_revision: item.revision,
+          action,
+          reason: "\u4EBA\u5DE5\u767B\u8BB0 \xB7 " + label
+        };
+        await after(await request("/api/equipment/booking-action", requestBody), dateKey(item.starts_at));
+        status(item.started_at ? "\u5DF2\u5F52\u8FD8\u5E76\u8BB0\u5F55\u5B9E\u9645\u65F6\u957F\u3002" : "\u4F7F\u7528\u5DF2\u5F00\u59CB\uFF0C\u5F52\u8FD8\u65F6\u5C06\u8BB0\u5F55\u5B9E\u9645\u65F6\u957F\u3002");
+      });
+    }
     function markCurrentDevice() {
       for (const card of element6("equipment-list").querySelectorAll("[data-device-id]")) {
         const control = card.querySelector("button");
@@ -5486,11 +6159,20 @@
         card.append(node4("h3", device.code + " \xB7 " + device.name), node4("p", statuses[device.status] + " \xB7 " + (device.location || "\u672A\u767B\u8BB0\u4F4D\u7F6E")), view2);
         target.append(card);
       }
+      const last = locationFilter.value;
+      const locations = [...new Set(listing.devices.map((d) => d.location).filter(Boolean))].sort();
+      locationFilter.replaceChildren(option3("", "\u5168\u90E8\u5730\u70B9"), ...locations.map((x) => option3(x, x)));
+      if (locations.includes(last)) locationFilter.value = last;
+      filterDevices();
       if (!listing.devices.length) target.append(node4("p", "\u6B64\u7A7A\u95F4\u8FD8\u6CA1\u6709\u8BBE\u5907\uFF0C\u79C1\u4EBA\u8BBE\u5907\u4E0D\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u56E2\u961F\u4E2D\u3002", "empty-result"));
       markCurrentDevice();
     }
     async function open(id, signal) {
-      if (id) clear();
+      if (id) {
+        clear();
+        filter.value = "";
+        locationFilter.value = "";
+      }
       const result = await request("/api/equipment", void 0, { signal });
       signal?.throwIfAborted();
       settings2 = result;
@@ -5537,16 +6219,33 @@
       const end = moveDate(start, 7), state2 = bookingState.value, target = element6("equipment-bookings");
       const visible = current.bookings.filter((item) => item.starts_at < end.getTime() && item.ends_at > start.getTime() && (state2 === "all" || item.status === state2)).sort((a, b) => a.starts_at - b.starts_at);
       target.replaceChildren();
-      element6("equipment-booking-count").textContent = `${visible.length} \u6761\u9884\u7EA6\uFF0C\u65E5\u671F\u548C\u65F6\u95F4\u6309\u672C\u673A\u65F6\u533A\u663E\u793A\u3002`;
+      element6("equipment-booking-count").textContent = `${visible.length} \u6761\u9884\u7EA6\uFF0C\u4F7F\u7528\u672C\u673A\u65F6\u533A\u3002\u9009\u62E9\u65E5\u671F\u67E5\u770B 30 \u5206\u949F\u65F6\u6BB5\u3002`;
       const days = element6("equipment-days");
       days.replaceChildren();
+      let slots = element6("equipment-slots");
+      if (!slots) {
+        slots = node4("div");
+        slots.id = "equipment-slots";
+        days.after(slots);
+      }
+      slots.replaceChildren();
+      slots.hidden = true;
       const groups = /* @__PURE__ */ new Map();
       for (let offset = 0; offset < 7; offset++) {
         const day = moveDate(start, offset), next = moveDate(start, offset + 1), key = dateKey(day), label = displayDay.format(day);
         const count = visible.filter((item2) => item2.starts_at < next.getTime() && item2.ends_at > day.getTime()).length;
         const item = node4("li");
         item.dataset.hasBooking = String(count > 0);
-        item.append(node4("strong", label), node4("span", count + " \u6761"));
+        if (!element6("equipment-book-form").hidden) {
+          const choose = button3(label, () => {
+            days.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === choose)));
+            showSlots(key);
+          });
+          choose.title = "\u9009\u62E9 " + key + " \u7684\u534A\u5C0F\u65F6\u65F6\u6BB5";
+          choose.setAttribute("aria-pressed", "false");
+          item.append(choose);
+        } else item.append(node4("strong", label));
+        item.append(node4("span", count + " \u6761"));
         days.append(item);
         groups.set(key, { label, bookings: [] });
       }
@@ -5561,9 +6260,17 @@
           article.dataset.status = item.status;
           const range = dateKey(item.starts_at) === dateKey(item.ends_at) && item.starts_at >= start.getTime() ? displayClock.format(item.starts_at) + " \u2013 " + displayClock.format(item.ends_at) : displayTime(item.start) + " \u2013 " + displayTime(item.end);
           const meta = node4("div", void 0, "equipment-booking-time");
-          meta.append(node4("strong", range), node4("span", statuses[item.status], "equipment-booking-status"));
+          meta.append(node4("strong", range), node4("span", item.status === "confirmed" && item.started_at ? "\u4F7F\u7528\u4E2D" : statuses[item.status], "equipment-booking-status"));
           const content = node4("div");
-          content.append(node4("p", item.purpose), node4("small", item.actor_name + " \xB7 " + item.owner.slice(0, 8)));
+          if (item.entry_id) content.append(button3("\u67E5\u770B\u5B9E\u9A8C \xB7 " + item.entry_id.slice(0, 8), () => window.ColorLensFlow.openEntry(item.entry_id), "text-button"));
+          content.append(node4("p", item.purpose || "\u672A\u586B\u5199\u7528\u9014"), node4("small", item.actor_name + " \xB7 " + item.owner.slice(0, 8)));
+          if (item.started_at) content.append(node4("small", "\u5DF2\u767B\u8BB0\u5F00\u59CB \xB7 " + displayTime(item.started_at)));
+          if (item.status === "confirmed" && item.owner === settings2.user_id && !current.team_id && current.status === "available" && (item.started_at || item.starts_at <= Date.now() && item.ends_at > Date.now())) {
+            const device = current;
+            const action = button3(item.started_at ? "\u5F52\u8FD8\u8BBE\u5907" : "\u5F00\u59CB\u4F7F\u7528", (e) => trackUsage(device, item, e.currentTarget));
+            action.dataset.use = item.started_at ? "return" : "start";
+            content.append(action);
+          }
           if (item.actual_minutes !== null) content.append(node4("p", "\u4EBA\u5DE5\u8BB0\u5F55\u4F7F\u7528 " + Number(item.actual_minutes.toFixed(2)) + " \u5206\u949F\u3002"));
           article.append(meta, content);
           if (["owner", "editor"].includes(current.role) && item.status === "confirmed" && (current.role === "owner" || item.owner === settings2.user_id)) {
@@ -5574,7 +6281,7 @@
               element6("equipment-booking-action-form").reset();
               element6("equipment-booking-action-form").hidden = false;
               element6("equipment-booking-action-title").textContent = "\u5904\u7406 " + displayTime(item.start) + " \u7684\u9884\u7EA6";
-              element6("equipment-actual-start").value = localInput(item.starts_at);
+              element6("equipment-actual-start").value = localInput(item.started_at || item.starts_at);
               element6("equipment-actual-end").value = localInput(Date.now());
               actualVisibility();
               element6("equipment-booking-action-form").scrollIntoView({ block: "start" });
@@ -5597,6 +6304,7 @@
         target.append(empty);
       }
     }
+    let bookingLookup = 0;
     function showDevice(device, bookedDate = null) {
       const sameDevice = current?.id === device.id;
       current = device;
@@ -5617,6 +6325,19 @@
       for (const key of ["name", "model", "serial", "location", "notes"]) element6("equipment-edit-" + key).value = device[key];
       manageVisibility();
       const bookForm = element6("equipment-book-form"), canBook = ["owner", "editor"].includes(device.role) && device.status === "available";
+      const target = element6("equipment-book-entry");
+      target.replaceChildren(new Option("\u6682\u4E0D\u5173\u8054", ""));
+      const token2 = ++bookingLookup;
+      if (canBook && !device.team_id) request("/api/flow/index").then(({ entries }) => {
+        if (token2 !== bookingLookup || current?.id !== device.id) return;
+        for (const e of entries) {
+          const opt = new Option(e.title + " \xB7 " + (e.date || "\u672A\u586B\u65E5\u671F") + " \xB7 " + e.id.slice(0, 8), e.id);
+          opt.dataset.revision = String(e.revision);
+          target.append(opt);
+        }
+      }).catch(() => {
+        if (token2 === bookingLookup) target.options[0].textContent = "\u672A\u80FD\u8BFB\u53D6\u5B9E\u9A8C\uFF0C\u6682\u4E0D\u5173\u8054";
+      });
       bookForm.reset();
       bookForm.hidden = !canBook;
       element6("equipment-jump-book").hidden = !canBook;
@@ -5631,7 +6352,7 @@
       events.replaceChildren();
       for (const event of device.events) {
         const article = node4("article", void 0, "team-event");
-        article.append(node4("strong", "\u4FEE\u8BA2 " + event.revision + " \xB7 " + actions[event.kind]), node4("small", event.actor_name + " \xB7 " + event.owner.slice(0, 8) + " \xB7 " + event.created_at), node4("pre", event.reason));
+        article.append(node4("strong", "\u4FEE\u8BA2 " + event.revision + " \xB7 " + (event.kind === "book" && event.data.booking?.started_at ? "\u5F00\u59CB\u4F7F\u7528" : actions[event.kind])), node4("small", event.actor_name + " \xB7 " + event.owner.slice(0, 8) + " \xB7 " + event.created_at), node4("pre", event.reason));
         const details = node4("details");
         details.append(node4("summary", "\u67E5\u770B\u5F53\u65F6\u8BBE\u5907\u4E0E\u9884\u7EA6"), node4("pre", JSON.stringify(event.data, null, 2)));
         article.append(details);
@@ -5691,7 +6412,7 @@
     });
     element6("equipment-book-form").onsubmit = (event) => run.submit(event, async () => {
       const start = utcInput("equipment-book-start"), end = utcInput("equipment-book-end");
-      await after(await request("/api/equipment/book", { id: current.id, revision: current.revision, start, end, purpose: element6("equipment-book-purpose").value }), dateKey(start));
+      await after(await request("/api/equipment/book", { id: current.id, revision: current.revision, start, end, entry_id: element6("equipment-book-entry").value || null, entry_revision: Number(element6("equipment-book-entry").selectedOptions[0]?.dataset.revision) || null, purpose: element6("equipment-book-purpose").value }), dateKey(start));
       status("\u9884\u7EA6\u5DF2\u4FDD\u5B58\u3002");
     });
     element6("equipment-jump-book").onclick = () => {
@@ -6116,7 +6837,7 @@
     text2(".privacy-label", "\u5B9E\u9A8C\u6570\u636E\u4FDD\u5B58\u5728\u672C\u673A");
     text2(".workspace-label span", "LOCAL");
     text2(".tiny-label", "\u672C\u673A\u5B9E\u9A8C\u5E93");
-    text2(".notebook-footer span:last-child", "Windows V2.5.0 \xB7 \u672C\u673A\u4FDD\u5B58 \xB7 \u975E\u4E34\u5E8A\u7528\u9014");
+    text2(".notebook-footer span:last-child", "Windows 3.0 \u9884\u89C8 \xB7 \u9694\u79BB\u5E93 \xB7 \u975E\u4E34\u5E8A\u7528\u9014");
     text2("#notebook-guide-dialog .guide-warning", "\u4EC5\u5728\u6B64 Windows \u7528\u6237\u4E0B\u4FDD\u5B58\u3002\u5B9E\u9A8C\u5E93\u548C\u5BFC\u51FA\u6587\u4EF6\u672A\u52A0\u5BC6\uFF0C\u8BF7\u59A5\u5584\u4FDD\u7BA1\u3002\u8BF7\u5B9A\u671F\u5907\u4EFD\u81F3\u5176\u4ED6\u78C1\u76D8\u3002\u5386\u53F2\u4E0E\u54C8\u5E0C\u4E0D\u80FD\u66FF\u4EE3\u7535\u5B50\u7B7E\u540D\u3002");
     text2("#note-backup-import", "\u5BFC\u5165\u955C\u6790 ZIP \u4E3A\u65B0\u526F\u672C");
     text2("#export-dialog .saved-path-label > span", "\u672C\u673A\u8BB0\u5F55\u4F4D\u7F6E");
@@ -6142,10 +6863,10 @@
     async function execute2(action) {
       if (document.querySelector("dialog[open]")) return message("\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u5BF9\u8BDD\u6846\u4E2D\u7684\u64CD\u4F5C\u3002");
       if (state.busy) return message("\u8BF7\u7B49\u5F85\u5F53\u524D\u64CD\u4F5C\u5B8C\u6210\u3002");
-      const book = window.ColorLensNotebook;
+      const book2 = window.ColorLensNotebook;
       try {
         if (action === "backup") {
-          await book.flush();
+          await book2.flush();
           await ui.backup();
           return;
         }
@@ -6155,12 +6876,12 @@
         }
         if (action === "open") {
           if (window.ColorLensLesson?.active) return message("\u8BF7\u5148\u8FD4\u56DE\u79D1\u7814\u6A21\u5F0F\u3002");
-          if (id("analysis-view").hidden || state.path !== "photo") await book.openAnalysisPath("photo");
+          if (id("analysis-view").hidden || state.path !== "photo") await book2.openAnalysisPath("photo");
           if (!id("analysis-view").hidden && state.path === "photo") id("file-input").click();
           return;
         }
         if (action === "save" && !id("notebook-view").hidden && !id("notebook-editor").hidden) {
-          await book.flush();
+          await book2.flush();
           message("\u5B9E\u9A8C\u7B14\u8BB0\u5DF2\u4FDD\u5B58\u5230\u672C\u673A\u3002");
           return;
         }
@@ -6214,7 +6935,7 @@
     }
   }));
   window.COLORLENS = { runtime: "desktop", version: "2.5.0" };
-  window.ColorLensCsv = { parse: parseCsv };
+  window.ColorLensCsv = { parse: parseCsv2 };
   window.ColorLensRoi = { containsRegionPoint, insetRegion, maxRegionVertices, traceRegion, validRegion };
   window.ColorLensRegistration = { fitPhotoRegistration, projectPhotoRegion, transformPoint };
   var element7 = (id) => document.getElementById(id);
@@ -6578,7 +7299,7 @@
     ({ asset, referenceAsset } = next);
     inLesson = lesson;
   }
-  window.ColorLensCloud = { ready, api: cloudApi, download, notebookDataMatches, mountChartInspection, switchPhotoSession };
+  window.ColorLensCloud = { previewValues, ready, api: cloudApi, download, notebookDataMatches, mountChartInspection, switchPhotoSession };
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelector(".topbar-right").prepend(motionButton());
     mountMotionSettings();
