@@ -333,6 +333,10 @@ async function cloudApi(path,payload,onProgress) {
     if(window.COLORLENS.user?.id!==owner)throw new Error('本机工作区已切换，请重新选择备份。');
     return importBackup(unbase64(payload.data),message=>{element('note-backup-status').textContent=message;});
   }
+  if(path==='/api/instrument/export'&&payload.entry_id){
+    const ref=window.ColorLensReadingHistory?.reference(payload);
+    if(ref)payload={...payload,reading_review_id:ref};
+  }
   return request(path,payload);
 }
 
@@ -354,7 +358,12 @@ function switchPhotoSession(lesson) {
   ({asset,referenceAsset}=next);
   inLesson=lesson;
 }
-window.ColorLensCloud={previewValues,ready,api:cloudApi,download,notebookDataMatches,mountChartInspection,switchPhotoSession};
+async function keepReading(entry,file,review,csv){
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const name=(file.name||'SIMULATED-reading.png');
+  return uploadFile(entry,name,bytes,null,{...review,entry_id:entry.id,table_sha256:await sha(csv)});
+}
+window.ColorLensCloud={keepReading,previewValues,ready,api:cloudApi,download,notebookDataMatches,mountChartInspection,switchPhotoSession};
 
 document.addEventListener('DOMContentLoaded',()=>{
   document.querySelector('.topbar-right').prepend(motionButton());

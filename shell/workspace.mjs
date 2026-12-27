@@ -9,6 +9,7 @@ import {templatesRoute} from '../engine/src/templates.mjs';
 import {samplesRoute} from '../engine/src/samples.mjs';
 import {inventoryRoute} from '../engine/src/inventory.mjs';
 import {equipmentRoute} from '../engine/src/equipment.mjs';
+import {readingList} from '../engine/src/reading-reviews.mjs';
 import {assayNotesRoute} from '../engine/src/assay-notes.mjs';
 import {flowIndex,flowLinks,flowCreate,flowBoard} from '../engine/src/flow.mjs';
 import {projectWorkbenchRoute} from '../engine/src/project-workbench.mjs';
@@ -65,6 +66,7 @@ export function openWorkspace(filename){
     const payload=post?await body(request,path==='/api/files/chunk'?1100000:500000):undefined;
     if(path.startsWith('/api/assay-notes/'))return assayNotesRoute(env,user,path,payload,url);
     if(post&&path==='/api/flow/create')return flowCreate(env,user,payload);
+    if(!post&&path==='/api/flow/readings')return readingList(env,user,url.searchParams.get('entry'),url.searchParams.get('file'));
     if(!post&&path==='/api/flow/board')return flowBoard(env,user);
     if(!post&&path==='/api/flow/index')return flowIndex(env,user);
     if(!post&&path==='/api/flow/links')return flowLinks(env,user,url.searchParams.get('entry'));

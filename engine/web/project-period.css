@@ -1,0 +1,47 @@
+/* Scoped to the project workbench. Reuse the active Flow theme and button styles. */
+#project-workbench-page :is(#pwb-event-filters,#pwb-review-period,#pwb-event-fields) {
+  display:grid;
+  min-width:0;
+  gap:10px;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:var(--radius-panel,12px);
+  background:var(--field);
+  color:var(--ink);
+  font-size:14px;
+}
+#pwb-event-filters {margin:20px 0 8px}
+#pwb-review-period {margin:16px 0}
+#pwb-review-period legend {padding:0 6px;font-weight:600}
+#pwb-event-filters .project-workbench-actions {justify-content:space-between}
+#project-workbench-page .pwb-period-row {display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+#project-workbench-page .pwb-period-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));
+  gap:10px;
+}
+#project-workbench-page :is(.pwb-period-grid,.pwb-period-row) label {
+  display:grid;
+  min-width:0;
+  gap:5px;
+}
+#project-workbench-page .pwb-period-row label {flex:1 1 154px}
+#project-workbench-page :is(.pwb-period-grid,.pwb-period-row) :is(select,input) {
+  width:100%;
+  min-width:0;
+  background:var(--paper);
+  font-variant-numeric:tabular-nums;
+}
+#project-workbench-page :is(#pwb-review-period,#pwb-event-filters) small {color:var(--muted);font-size:13px}
+#project-workbench-page :is(#pwb-event-fields,#pwb-review-period) .pwb-period-help {line-height:1.65}
+#project-workbench-page #pwb-event-fields > strong {font-size:14px}
+#project-workbench-page #pwb-review-range {color:var(--green);font-weight:600}
+#project-workbench-page :is(#pwb-review-range,#pwb-event-filter-state)[data-error="true"] {color:var(--error)}
+#pwb-event-list .pwb-event-history {margin-top:6px;font-size:13px;line-height:1.65}
+#pwb-event-list .pwb-event-history summary {cursor:pointer;color:var(--green);width:fit-content}
+#pwb-event-list .pwb-event-history select {margin:6px 0;max-width:100%}
+#pwb-event-list .pwb-event-history pre {white-space:pre-wrap;overflow-wrap:anywhere}
+#pwb-event-list .pwb-event-history[open] {background:var(--field);border-radius:var(--radius-control,7px);padding:10px}
+#pwb-event-list .pwb-event-history strong {margin:5px 0;font-weight:600}
+#pwb-event-list .pwb-event-summary {font-size:13px;line-height:1.6;margin-top:4px}
+#project-workbench-page :is(#pwb-review-period button,#pwb-event-filters button)[disabled] {cursor:not-allowed;opacity:.55}

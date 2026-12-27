@@ -1,0 +1,209 @@
+/* Scoped to the P03 batch-creation dialog. Tokens follow the active workspace theme. */
+dialog#sample-batch-dialog {
+  box-sizing: border-box;
+  width: min(1180px, calc(100vw - 40px));
+  height: min(92vh, 920px);
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  color-scheme: light;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 28px 100px #071e3b52;
+  font: 13px/1.55 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+dialog#sample-batch-dialog[open] { display: flex; flex-direction: column; }
+dialog#sample-batch-dialog::backdrop { background: rgb(9 27 42 / 48%); }
+dialog#sample-batch-dialog [hidden] { display: none !important; }
+html[data-workbench-theme=dark] dialog#sample-batch-dialog {
+  color-scheme: dark;
+  box-shadow: 0 28px 100px #000a;
+}
+
+dialog#sample-batch-dialog > header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 24px 16px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(135deg, var(--paper), color-mix(in srgb, var(--soft) 68%, var(--paper)));
+}
+dialog#sample-batch-dialog > header > div { min-width: 0; }
+dialog#sample-batch-dialog h2 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: .01em;
+  line-height: 1.3;
+}
+dialog#sample-batch-dialog > header p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+#sample-batch-count {
+  flex: none;
+  padding: 5px 10px;
+  color: var(--green);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+#sample-batch-dialog .sb-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 18px 24px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--bg) 58%, var(--paper));
+}
+#sample-batch-dialog #sample-batch-editor { display: grid; gap: 14px; min-width: 0; }
+#sample-batch-dialog label { display: grid; gap: 5px; min-width: 0; margin: 0; color: var(--muted); font-size: 12px; font-weight: 550; line-height: 1.45; }
+#sample-batch-dialog :is(input:not([type=checkbox]), select) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: var(--field, var(--bg));
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 400 13px/1.45 inherit;
+  text-overflow: ellipsis;
+}
+#sample-batch-dialog :is(input, select):disabled { opacity: .58; cursor: not-allowed; }
+#sample-batch-dialog :is(input, select, button, summary):focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+#sample-batch-dialog input::placeholder { color: var(--muted); opacity: .72; }
+
+#sample-batch-dialog .sb-link {
+  display: grid;
+  grid-template-columns: minmax(180px, .8fr) minmax(300px, 1.65fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#sample-batch-source {
+  min-height: 20px;
+  margin: -5px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+#sample-batch-source[data-state=linked] { color: var(--green); }
+#sample-batch-source[data-state=warning] { color: var(--warning, #744c15); font-weight: 600; }
+
+#sample-batch-dialog .sb-common {
+  padding: 0 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#sample-batch-dialog .sb-common summary { display: flex; align-items: center; gap: 10px; padding: 11px 0; color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer; }
+#sample-batch-dialog .sb-common summary::after { margin-left: auto; color: var(--muted); }
+#sample-batch-dialog .sb-common > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 1px 0 14px; }
+
+#sample-batch-dialog .sb-toolbar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#sample-batch-dialog .sb-toolbar h3 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 650; }
+#sample-batch-dialog .sb-toolbar small { color: var(--muted); font-size: 11px; }
+#sample-batch-dialog .sb-toolbar button { margin-left: auto; flex: none; }
+
+#sample-batch-dialog #sample-batch-rows { display: grid; gap: 10px; }
+#sample-batch-dialog .sb-row {
+  display: grid;
+  grid-template-columns: 34px minmax(104px, .9fr) minmax(170px, 1.45fr) minmax(88px, .75fr) minmax(90px, .68fr) minmax(72px, .58fr) minmax(168px, 1.3fr) 78px auto;
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px #15344b0b;
+}
+#sample-batch-dialog .sb-row > strong {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--green);
+  background: var(--soft);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+}
+#sample-batch-dialog .sb-row input[name=slot] { text-transform: uppercase; }
+#sample-batch-dialog .sb-row input[name=code] { text-transform: uppercase; }
+#sample-batch-dialog .sb-row > button { min-height: 38px; padding: 7px 11px; color: var(--error, #963f3b); }
+
+#sample-batch-dialog #sample-batch-review { display: grid; gap: 12px; min-width: 0; }
+#sample-batch-dialog #sample-batch-review h3 { margin: 0; color: var(--ink); font-size: 17px; font-weight: 650; }
+#sample-batch-dialog .sb-target { margin: 0; padding: 10px 12px; color: var(--green); background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--green); border-radius: 8px; font-size: 13px; }
+#sample-batch-dialog .sb-summary { margin: -4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+#sample-batch-dialog .sb-table-wrap { max-width: 100%; overflow: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+#sample-batch-dialog table { width: 100%; min-width: 720px; margin: 0; border-collapse: collapse; white-space: normal; font-size: 13px; }
+#sample-batch-dialog th { position: sticky; top: 0; z-index: 1; padding: 11px 12px; color: var(--muted); background: var(--field, var(--bg)); border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 650; text-align: left; white-space: nowrap; }
+#sample-batch-dialog td { padding: 11px 12px; color: var(--ink); border-bottom: 1px solid var(--line); line-height: 1.55; vertical-align: top; }
+#sample-batch-dialog tbody tr:last-child td { border-bottom: 0; }
+#sample-batch-dialog td:first-child { color: var(--green); font-weight: 650; }
+#sample-batch-dialog td:last-child { color: var(--muted); }
+
+#sample-batch-message {
+  flex: none;
+  min-height: 22px;
+  margin: 0;
+  padding: 9px 24px;
+  color: var(--green);
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.6;
+}
+#sample-batch-message:empty { min-height: 0; padding-block: 0; border-top: 0; }
+#sample-batch-message[data-error] { color: #a53624; background: color-mix(in srgb, #a53624 7%, var(--paper)); }
+html[data-workbench-theme=dark] #sample-batch-message[data-error] { color: #ffa696; }
+
+dialog#sample-batch-dialog > footer { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 9px; padding: 13px 24px 15px; background: var(--paper); border-top: 1px solid var(--line); }
+dialog#sample-batch-dialog > footer .button { min-height: 39px; padding: 8px 15px; border-radius: 9px; font-size: 12px; }
+dialog#sample-batch-dialog #sample-batch-cancel { margin-right: auto; }
+dialog#sample-batch-dialog > footer .button:disabled { cursor: not-allowed; }
+
+@media (max-width: 1220px) {
+  #sample-batch-dialog .sb-row { grid-template-columns: 32px repeat(5, minmax(0, 1fr)) auto; }
+  #sample-batch-dialog .sb-row > strong { grid-column: 1; grid-row: 1 / span 2; }
+  #sample-batch-dialog .sb-row > label:nth-child(2) { grid-column: 2; grid-row: 1; }
+  #sample-batch-dialog .sb-row > label:nth-child(3) { grid-column: 3 / 6; grid-row: 1; }
+  #sample-batch-dialog .sb-row > label:nth-child(4) { grid-column: 2; grid-row: 2; }
+  #sample-batch-dialog .sb-row > label:nth-child(5) { grid-column: 3; grid-row: 2; }
+  #sample-batch-dialog .sb-row > label:nth-child(6) { grid-column: 4; grid-row: 2; }
+  #sample-batch-dialog .sb-row > label:nth-child(7) { grid-column: 5; grid-row: 2; }
+  #sample-batch-dialog .sb-row > label:nth-child(8) { grid-column: 6; grid-row: 2; }
+  #sample-batch-dialog .sb-row > button { grid-column: 7; grid-row: 1; align-self: center; }
+}
+
+@media (max-width: 760px) {
+  dialog#sample-batch-dialog { width: calc(100vw - 16px); height: calc(100vh - 16px); max-height: none; border-radius: 12px; }
+  dialog#sample-batch-dialog > header, #sample-batch-dialog .sb-body, #sample-batch-message, dialog#sample-batch-dialog > footer { padding-inline: 14px; }
+  #sample-batch-dialog .sb-link, #sample-batch-dialog .sb-common > div { grid-template-columns: minmax(0, 1fr); }
+  #sample-batch-dialog .sb-toolbar { flex-wrap: wrap; }
+  #sample-batch-dialog .sb-row { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) auto; }
+  #sample-batch-dialog .sb-row > strong { grid-column: 1; grid-row: 1; }
+  #sample-batch-dialog .sb-row > label { grid-column: 2 / 5; grid-row: auto; }
+  #sample-batch-dialog .sb-row > button { grid-column: 4; grid-row: 1; align-self: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog#sample-batch-dialog, dialog#sample-batch-dialog * { scroll-behavior: auto !important; }
+}

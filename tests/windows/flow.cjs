@@ -75,7 +75,7 @@ async function run(){
     await p.locator('.obs-description:visible').fill('模拟偏差，待复核');
     await shot('03-observation');await click('.obs-save');await p.waitForSelector('.obs-save',{state:'hidden',timeout:4500});
     await wait(()=>document.getElementById('pwb-event-count').textContent==='3');
-    await click('#pwb-event-list .project-workbench-list-item button');
+    await click('#pwb-event-list .project-workbench-list-item > button');
     await p.waitForSelector('.obs-person');assert.equal(await p.locator('.obs-person').count(),1);
     await p.fill('.obs-person .obs-field:not(.obs-description)','单条复核');
     await click('.obs-save');await p.waitForSelector('.obs-save',{state:'hidden',timeout:4800});
@@ -114,7 +114,7 @@ async function run(){
     assert(await p.evaluate(()=>window.ColorLensProjectWorkbench.hasDirtyInput()));
     await click('#pwb-individual-reset');await click('#note-action-confirm');
     await wait(()=>!window.ColorLensProjectWorkbench.hasDirtyInput());
-    await p.locator('#pwb-event-list .project-workbench-list-item').filter({hasText:'模拟记录文本'}).locator('button').click();
+    await p.locator('#pwb-event-list .project-workbench-list-item').filter({hasText:'模拟记录文本'}).locator(':scope > button').click();
     assert.equal(await p.inputValue('#pwb-event-actual'),'2026-12-21T10:15');
     assert.equal(await p.inputValue('#pwb-event-individual'),person);
     assert(await p.isDisabled('#pwb-event-individual'));

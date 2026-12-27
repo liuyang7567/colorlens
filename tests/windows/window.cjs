@@ -1,6 +1,6 @@
 const fs=require('node:fs'), path=require('node:path'),{spawn}=require('node:child_process'),{setTimeout:sleep}=require('node:timers/promises');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'../..'), dev=process.env.CL_FLOW_DEV==='1', exe=dev?require('electron'):process.env.CL_EXE||path.join(root,'release/win-unpacked/ColorLens.exe');
+const root=path.resolve(__dirname,'../..'), dev=process.env.CL_FLOW_DEV==='1', exe=dev?require('electron'):process.env.CL_EXE||path.join(root,'release-flow-p3/win-unpacked/ColorLens-Flow-P3.exe');
 async function start(out,profile){
   fs.mkdirSync(profile,{recursive:true});
   const cmd=spawn(exe,[...(dev?[root]:[]),'--user-data-dir='+profile,'--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--lang=zh-CN'],{cwd:out,windowsHide:true,stdio:['ignore','pipe','pipe']});

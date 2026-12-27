@@ -330,6 +330,7 @@ if (typeof document !== "undefined") (() => {
       entrySelect.append(option);
     }
     entrySelect.value = state.entryId;
+  entrySelect.title = entrySelect.selectedOptions[0]?.textContent || "";
   }
 
   function renderRecordOptions() {
@@ -340,6 +341,7 @@ if (typeof document !== "undefined") (() => {
     }
     recordSelect.disabled = !state.entryId;
     recordSelect.value = state.review?.id || "";
+  recordSelect.title = recordSelect.selectedOptions[0]?.textContent || "";
   }
 
   function confirmationMap() {
@@ -904,11 +906,13 @@ if (typeof document !== "undefined") (() => {
     entrySelect.onchange = () => {
       const entryId = entrySelect.value;
       entrySelect.value = state.entryId;
+      entrySelect.title = entrySelect.selectedOptions[0]?.textContent || "";
       if (entryId) return session.load({entryId});
     };
     recordSelect.onchange = () => {
       const reviewId = recordSelect.value;
       recordSelect.value = state.review?.id || "";
+      recordSelect.title = recordSelect.selectedOptions[0]?.textContent || "";
       return session.load(reviewId ? {entryId: state.entryId, reviewId} : {create: true});
     };
     byId("plate-review-apply-json").onclick = () => run(applyCandidateJson);

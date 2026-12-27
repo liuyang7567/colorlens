@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openWorkspace} from '../shell/workspace.mjs';
+import {readFileSync} from 'node:fs';
 
 function setup(t){
   const ws=openWorkspace(':memory:');
@@ -58,4 +59,9 @@ test('工作台 · 冻存位置、补记与实验使用同一组编号，解除�
   assert.equal(board.boxes[0].id,board.samples[0].box_id);
   await api('samples/link',{id:item.id,revision:item.revision,entry_id:b.id,active:false});
   assert.deepEqual((await api('flow/board')).links,[]);
+});
+
+test('工作台 · 未关联样本的实验不会默认落到空盒',()=>{
+  const source=readFileSync(new URL('../engine/web/studio-flow.js',import.meta.url),'utf8');
+  assert.match(source,/boxes\.find\(b=>b\.id===selectedBox\)\|\|boxes\.find\(b=>b\.id===focus\?\.box_id\)\|\|\s*boxes\.find\(b=>samples\.some\(item=>item\.box_id===b\.id\)\)\|\|boxes\[0\]/);
 });

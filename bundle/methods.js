@@ -50,6 +50,7 @@ function renderPath() {
   byId("instrument-simulated").disabled = state.busy || instrumentSimulatedLocked;
   if (state.path === "instrument") byId("import-kind").disabled = true;
   window.ColorLensResearch?.updateNavigation();
+  window.ColorLensBridge?.checkTransfer();
 }
 
 async function requestAssay(identifier, invoker) {
@@ -267,7 +268,7 @@ function loadInstrumentAttachment(text, filename, simulated, assayId) {
   renderPath();
 }
 
-window.ColorLensMethods = {selectAssay, renderPath, openPath, exportInstrument, restoreInstrument, loadInstrumentAttachment};
+window.ColorLensMethods = {selectAssay, requestAssay, renderPath, openPath, exportInstrument, restoreInstrument, loadInstrumentAttachment};
 window.ColorLensCatalogReady = api("/api/assays").then((data) => {
   catalog = data.assays;
   const categories = [...new Set(catalog.map((assay) => assay.category))];

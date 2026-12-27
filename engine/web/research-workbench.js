@@ -361,7 +361,8 @@
     dialog.querySelector(".dialog-header").append(button("关闭", () => dialog.close()));
     search.addEventListener("input", filter);
     search.addEventListener("keydown", event => {
-      if (event.key === "ArrowDown") { event.preventDefault(); results.firstElementChild?.focus(); }
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); dialog.close(); }
+if (event.key === "ArrowDown") { event.preventDefault(); results.firstElementChild?.focus(); }
       if (event.key === "Enter") { event.preventDefault(); results.firstElementChild?.click(); }
     });
     document.addEventListener("keydown", event => {
@@ -737,21 +738,30 @@
     const date=new Date(value);
     return Number.isFinite(+date)?new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16):"";
   }
+  // A date-only legacy value needs an editable local control without losing the original precision.
+  function eventInputTime(value){
+    const local=localEventTime(value);
+    return local.length===10?local+"T00:00":local;
+  }
   function timeForSave(field,existing){
     const value=byId(field).value;
-    if(existing&&value===localEventTime(existing))return existing;
+    if(existing&&value===eventInputTime(existing))return existing;
     if(!value)return "";
     const date=new Date(value);
     if(!Number.isFinite(+date)||localEventTime(date.toISOString())!==value.slice(0,16))throw Error("请核对本机时间。");
     return date.toISOString();
   }
   const formatTime=value=>localEventTime(value).replace("T"," ")||"未填写";
+  const period=window.ColorLensProjectPeriod({
+    labels,localEventTime,formatTime,api,dirty:setChildDirty,filterTimeline:renderEvents,changeRange
+  });
   function additionalData(prefix,raw={}){
     const data={...raw};
     const note=typeof data.record_note==="string"?data.record_note:"";
     byId(prefix+"-note").value=note;
     if(note)delete data.record_note;
-    byId(prefix+"-data").value=Object.keys(data).length?JSON.stringify(data,null,2):"";
+    const extra=prefix==="pwb-event"?period.loadEvent({kind:byId("pwb-event-kind").value,data}):data;
+    byId(prefix+"-data").value=Object.keys(extra).length?JSON.stringify(extra,null,2):"";
   }
   function withNote(data,field){
     const note=byId(field).value.trim();
@@ -857,7 +867,10 @@
     }
   }
   function renderEvents() {
-    const items=state.detail?.events||[];byId("pwb-event-count").textContent=String(items.filter(item=>!item.deleted).length);const list=byId("pwb-event-list");list.replaceChildren();
+    const items=period.filteredEvents(state.detail?.events||[]);
+    byId("pwb-event-count").textContent=String(items.filter(item=>!item.deleted).length);
+    const list=byId("pwb-event-list");
+    list.replaceChildren();
     for (const item of items) {
       const individual=(state.detail?.individuals||[]).find(row=>row.id===item.individual_id);const row=document.createElement("div");row.className="project-workbench-list-item";const main=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("small"),button=document.createElement("button");
       title.textContent=`${labels[item.kind]||item.kind} · ${individual?.label||item.individual_id.slice(0,8)}`;meta.textContent=`计划 ${formatTime(item.planned_at)} · 实际 ${formatTime(item.actual_at)} · 补录 ${formatTime(item.recorded_at)} · 版本 ${item.revision}`;button.type="button";button.className="text-button";button.textContent="编辑";button.disabled=item.deleted;button.onclick=()=>startEdit("event",()=>editEvent(item));
@@ -870,7 +883,17 @@
         button.textContent="更正";button.disabled=item.deleted||!experiment||experiment.deleted;
         button.onclick=()=>run(()=>observe(item));
       }
-      main.append(title,meta);row.append(main,button);list.append(row);
+      main.append(title,meta);
+      const summary=item.data?.source==="batch-observation"?"":period.summary(item);
+      if(summary){
+        const fields=document.createElement("div");
+        fields.className="pwb-event-summary";
+        fields.textContent=summary;
+        main.append(fields);
+      }
+      main.append(period.history(item));
+      row.append(main,button);
+      list.append(row);
     }
   }
   const checklistId = {
@@ -880,6 +903,7 @@
   };
   function checklist(containerId,items,type,checked) {
     const box=byId(containerId);box.replaceChildren();
+    items=period.reviewItems(items,type);
     if (!items.length) {const empty=document.createElement("small");empty.textContent="暂无可选对象";box.append(empty);return;}
     const readId=checklistId[type];
     if (!readId) throw new Error("复盘对象类型无效。");
@@ -887,19 +911,68 @@
     for (const item of items) {
       const objectId=readId(item);
       if (typeof objectId!=="string" || !objectId) continue;
-      const label=document.createElement("label"),input=document.createElement("input"),textNode=document.createElement("span");input.type="checkbox";input.value=objectId;input.checked=selected.has(objectId);input.onchange=()=>{const next=collectSelection();const changed=JSON.stringify(next)!==JSON.stringify(state.reviewSelection);state.reviewSelection=next;if(changed){++reviewTicket;byId("pwb-review-state").textContent="";byId("pwb-review-preview-output").textContent="选择完成后生成离线预览。";}if(changed&&state.review){state.review=null;state.reviewNotice="选择已变化，请重新生成离线预览。";byId("pwb-review-preview-output").textContent=state.reviewNotice;byId("pwb-review-state").textContent="选择已变化，请重新生成预览。";}byId("pwb-review-save").disabled=!state.review;};
-      textNode.textContent=type==="entry"?`${item.title} · ${item.date||"无日期"} · ${item.entry_id.slice(0,8)}`:type==="individual"?`${item.label} · ${item.id.slice(0,8)}`:`${labels[item.kind]||item.kind} · ${state.detail.individuals.find(i=>i.id===item.individual_id)?.label||item.individual_id.slice(0,8)} · ${formatTime(item.actual_at)} · ${objectId.slice(0,8)}`;label.append(input,textNode);box.append(label);
+      const label=document.createElement("label"),input=document.createElement("input"),textNode=document.createElement("span");
+      input.type="checkbox";
+      input.value=objectId;
+      input.checked=selected.has(objectId);
+      input.onchange=selectionChanged;
+      textNode.textContent=type==="entry"?`${item.title} · ${item.date||"无日期"} · ${item.entry_id.slice(0,8)}`:type==="individual"?`${item.label} · ${item.id.slice(0,8)}`:`${labels[item.kind]||item.kind} · ${state.detail.individuals.find(i=>i.id===item.individual_id)?.label||item.individual_id.slice(0,8)} · ${period.eventLabel(item)} · ${objectId.slice(0,8)}`;label.append(input,textNode);box.append(label);
+    }
+  }
+  function selectionChanged(){
+    const next=collectSelection(),changed=JSON.stringify(next)!==JSON.stringify(state.reviewSelection);
+    state.reviewSelection=next;
+    if(changed&&state.review){state.review=null;invalidateReview("选择已变化，旧预览已失效，请重新生成离线预览。");}
+    else if(changed)invalidateReview("选择已变化，旧预览已失效，请重新生成离线预览。");
+    period.countSelection(next);
+  }
+  function changeRange(action){
+    const error=period.reviewDates.error();
+    if(action==="filter"){
+      invalidateReview(error||"复盘日期范围已变化，旧预览已失效，请重新生成离线预览。");
+      renderChecklist();
+      return;
+    }
+    if(action==="apply"){
+      if(error||!period.reviewDates.range()){
+        invalidateReview(error||"请先填写复盘日期范围。");
+        period.countSelection(state.reviewSelection);
+        return;
+      }
+      invalidateReview("已用日期范围内的条目替换实验和事件选择，个体选择未改；旧预览已失效，请重新生成离线预览。");
+      for(const id of ["pwb-review-entries","pwb-review-events"]){
+        for(const input of byId(id).querySelectorAll("input"))input.checked=true;
+      }
+      state.reviewSelection=collectSelection();
+      period.countSelection(state.reviewSelection);
+      return;
+    }
+    if(action==="uncheck"){
+      invalidateReview("已清空复盘勾选，旧预览已失效，请重新选择。");
+      for(const id of ["pwb-review-entries","pwb-review-individuals","pwb-review-events"]){
+        for(const input of byId(id).querySelectorAll("input"))input.checked=false;
+      }
+      state.reviewSelection=collectSelection();
+      period.countSelection(state.reviewSelection);
     }
   }
   function collectSelection() {
     const read=id=>[...byId(id).querySelectorAll("input:checked")].map(input=>input.value);
-    return {entry_ids:unique(read("pwb-review-entries")),individual_ids:unique(read("pwb-review-individuals")),event_ids:unique(read("pwb-review-events"))};
+    const selection={entry_ids:unique(read("pwb-review-entries")),individual_ids:unique(read("pwb-review-individuals")),event_ids:unique(read("pwb-review-events"))};
+    const range=period.reviewDates.range();
+    if(range)selection.date_range=range;
+    return selection;
   }
-  function renderReview() {
-    resetHistory();byId("pwb-review-state").textContent="";
+  function renderChecklist() {
     checklist("pwb-review-entries",(state.detail?.entries||[]).filter(item=>!item.deleted),"entry",state.reviewSelection.entry_ids);
     checklist("pwb-review-individuals",(state.detail?.individuals||[]).filter(item=>!item.deleted),"individual",state.reviewSelection.individual_ids);
     checklist("pwb-review-events",(state.detail?.events||[]).filter(item=>!item.deleted),"event",state.reviewSelection.event_ids);
+    state.reviewSelection=collectSelection();
+    period.countSelection(state.reviewSelection);
+  }
+  function renderReview() {
+    resetHistory();byId("pwb-review-state").textContent="";
+    renderChecklist();
     byId("pwb-review-save").disabled=!state.review;
     if (!state.review) byId("pwb-review-preview-output").textContent=state.reviewNotice||(state.detail?.project?"请选择对象后生成离线预览。":"请选择课题后生成预览。");
   }
@@ -911,13 +984,14 @@
     byId("pwb-review-state").textContent=message;
   }
   function renderDetail() {
+    period.sync(state.detail);
     renderProjectForm();renderEntries();renderIndividuals();renderEvents();renderReview();
     const validEntries=(state.detail?.entries||[]).filter(e=>!e.deleted).map(e=>e.entry_id);
     if(state.detail)window.ColorLensNotebook.detachIfUnlinked(validEntries);
     byId("pwb-entry-link").disabled=!state.detail;
     byId("pwb-entry-select").disabled=!state.detail;
     byId("pwb-observe").disabled=!state.detail || !validEntries.length;
-    for(const control of page.querySelectorAll("#pwb-individual-form :is(button,input,textarea),#pwb-event-form :is(button,input,textarea,select),#pwb-review-preview"))control.disabled=!state.detail;
+    for(const control of page.querySelectorAll("#pwb-individual-form :is(button,input,textarea),#pwb-event-form :is(button,input,textarea,select)"))control.disabled=!state.detail;
     if(byId("pwb-event-id").value)byId("pwb-event-individual").disabled=true;
     byId("pwb-observe").title=validEntries.length?"在已关联的实验下记录":"请先在方案与实验中关联实验";
     window.ColorLensFlow?.projectChanged(state.detail);
@@ -949,9 +1023,16 @@
   function editIndividual(item) {byId("pwb-individual-id").value=item.id;byId("pwb-individual-label").value=item.label;byId("pwb-individual-species").value=item.species;byId("pwb-individual-group").value=item.group_name;byId("pwb-individual-sample").value=item.sample_id||"";const extra={...item.metadata};byId("pwb-individual-note").value=typeof extra.record_note==="string"?extra.record_note:"";if(byId("pwb-individual-note").value)delete extra.record_note;byId("pwb-individual-metadata").value=Object.keys(extra).length?JSON.stringify(extra,null,2):"";byId("pwb-individual-save").textContent="保存个体版本";byId("pwb-individual-label").focus();}
   function resetIndividual() {childClean("individual");byId("pwb-individual-id").value="";byId("pwb-individual-form").reset();byId("pwb-individual-save").textContent="新增个体";}
   async function saveIndividual(event) {event.preventDefault();if(!state.detail)return;const project=state.detail.project,id=byId("pwb-individual-id").value,body={project_id:project.id,project_revision:project.revision,label:byId("pwb-individual-label").value,species:byId("pwb-individual-species").value,group_name:byId("pwb-individual-group").value,sample_id:byId("pwb-individual-sample").value,metadata:withNote(jsonInput(byId("pwb-individual-metadata").value,"个体元数据"),"pwb-individual-note")};if(id){const item=state.detail.individuals.find(row=>row.id===id);body.id=id;body.revision=item.revision;body.reason="保存个体档案";}const serial=state.serial;disableForm(true);try{const response=await api(id?"/api/project-workbench/individual/save":"/api/project-workbench/individual/create",body);if(serial!==state.serial)return;assertProject(response,project.id,project.revision,serial);state.detail=detailOf(response);state.childDirty=false;invalidateReview();resetIndividual();renderDetail();}finally{disableForm(false);}}
-  function editEvent(item) {byId("pwb-event-id").value=item.id;byId("pwb-event-individual").value=item.individual_id;byId("pwb-event-individual").disabled=true;byId("pwb-event-kind").value=item.kind;byId("pwb-event-planned").value=localEventTime(item.planned_at);byId("pwb-event-actual").value=localEventTime(item.actual_at);byId("pwb-event-sample").value=item.sample_id||"";additionalData("pwb-event",item.data);byId("pwb-event-save").textContent="保存事件版本";}
-  function resetEvent() {childClean("event");byId("pwb-event-individual").disabled=false;byId("pwb-event-id").value="";byId("pwb-event-form").reset();byId("pwb-event-save").textContent="新增事件";}
-  async function saveEvent(event) {event.preventDefault();if(!state.detail)return;const project=state.detail.project,id=byId("pwb-event-id").value,previous=state.detail.events.find(row=>row.id===id),body={project_id:project.id,project_revision:project.revision,individual_id:byId("pwb-event-individual").value,kind:byId("pwb-event-kind").value,planned_at:timeForSave("pwb-event-planned",previous?.planned_at),actual_at:timeForSave("pwb-event-actual",previous?.actual_at),sample_id:byId("pwb-event-sample").value,data:withNote(jsonInput(byId("pwb-event-data").value,"事件数据"),"pwb-event-note")};if(id){const item=state.detail.events.find(row=>row.id===id);body.id=id;body.revision=item.revision;body.reason="保存个体事件";}const serial=state.serial;disableForm(true);try{const response=await api(id?"/api/project-workbench/event/save":"/api/project-workbench/event/create",body);if(serial!==state.serial)return;assertProject(response,project.id,project.revision,serial);state.detail=detailOf(response);state.childDirty=false;invalidateReview();resetEvent();renderDetail();}finally{disableForm(false);}}
+  function editEvent(item) {byId("pwb-event-id").value=item.id;byId("pwb-event-individual").value=item.individual_id;byId("pwb-event-individual").disabled=true;byId("pwb-event-kind").value=item.kind;byId("pwb-event-planned").value=eventInputTime(item.planned_at);byId("pwb-event-actual").value=eventInputTime(item.actual_at);byId("pwb-event-sample").value=item.sample_id||"";additionalData("pwb-event",item.data);byId("pwb-event-save").textContent="保存事件版本";}
+  function resetEvent() {childClean("event");byId("pwb-event-individual").disabled=false;byId("pwb-event-id").value="";byId("pwb-event-form").reset();period.loadEvent();byId("pwb-event-save").textContent="新增事件";}
+  async function saveEvent(event) {
+    event.preventDefault();if(!state.detail)return;
+    const project=state.detail.project,id=byId("pwb-event-id").value,previous=state.detail.events.find(row=>row.id===id);
+    const data=period.eventData(jsonInput(byId("pwb-event-data").value,"事件数据"));
+    const body={project_id:project.id,project_revision:project.revision,individual_id:byId("pwb-event-individual").value,kind:byId("pwb-event-kind").value,planned_at:timeForSave("pwb-event-planned",previous?.planned_at),actual_at:timeForSave("pwb-event-actual",previous?.actual_at),sample_id:byId("pwb-event-sample").value,data:withNote(data,"pwb-event-note")};
+    if(id){const item=state.detail.events.find(row=>row.id===id);body.id=id;body.revision=item.revision;body.reason="保存个体事件";}
+    const serial=state.serial;disableForm(true);try{const response=await api(id?"/api/project-workbench/event/save":"/api/project-workbench/event/create",body);if(serial!==state.serial)return;assertProject(response,project.id,project.revision,serial);state.detail=detailOf(response);state.childDirty=false;invalidateReview();resetEvent();renderDetail();}finally{disableForm(false);}
+  }
   const observationLabels={normal:"正常",abnormal:"异常",unobserved:"未观察"};
   function renderReport(target,value) {
     const el=(tag,text)=>{const item=document.createElement(tag);item.textContent=text;return item;};
@@ -959,6 +1040,7 @@
     const stamp=new Date(value.generated_at).toLocaleString("zh-CN",{hour12:false});
     target.replaceChildren(el("h3","课题 "+project.project_id.slice(0,8)+" · 第 "+project.revision+" 版"),
       el("small",stamp+"  ·  本机整理，仅汇总勾选的记录"));
+    if(value.date_range)target.append(el("small","复盘日期范围："+period.rangeLabel(value.date_range)));
     const totals=el("div","");totals.className="review-totals";
     for(const [label,list] of [["实验",experiments],["个体",individuals],["事件",events]]){
       const cell=el("span",label+"  ");cell.append(el("strong",list.length));totals.append(cell);
@@ -1016,6 +1098,8 @@
   let reviewTicket=0;
   async function reviewAction(save){
     if(!state.detail||state.working||(save&&!state.review))return;
+    const rangeError=period.reviewDates.error();
+    if(rangeError){invalidateReview(rangeError);return;}
     const project=state.detail.project,serial=state.serial,review=state.review;
     state.reviewSelection=collectSelection();
     const selectionKey=JSON.stringify(state.reviewSelection),ticket=++reviewTicket;

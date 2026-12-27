@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#F3F6F8">
-  <title>镜析 ColorLens 3 · 隔离预览</title>
+  <title>镜析 ColorLens 3 · Flow 隔离预览 3</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/notebook.css">
@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/scientific.css">
   <link rel="stylesheet" href="/workspace-design.css">
   <link rel="stylesheet" href="/research-workbench.css">
+  <link rel="stylesheet" href="/project-period.css">
   <link rel="stylesheet" href="/optical-controls.css">
   <link rel="stylesheet" href="/liquid-glass-utilities.css">
   <link rel="stylesheet" href="/liquid-spectral.css">
@@ -30,6 +31,7 @@
   <script src="/methods.js" defer></script>
   <script src="/notebook.js" defer></script>
   <script src="/scientific-ui.js" defer></script>
+  <script src="/project-period.js" defer></script>
   <script src="/research-workbench.js" defer></script>
   <script src="/plate-review.js" defer></script>
   <script src="/precision.js" defer></script>
@@ -42,11 +44,21 @@
   <link rel="stylesheet" href="/flow.css">
   <script defer src="/observations.js"></script>
   <script defer src="/flow.js"></script>
+  <link rel="stylesheet" href="/reading-photo.css">
+  <script defer src="/reading-photo-glyphs.js"></script>
+  <script defer src="/reading-photo-digits.js"></script>
+  <script defer src="/reading-photo-core.js"></script>
+  <script defer src="/reading-history.js"></script>
+  <script defer src="/reading-photo.js"></script>
+  <link rel="stylesheet" href="/assay-notes.css">
+  <script defer src="/assay-notes.js"></script>
+  <link rel="stylesheet" href="/studio-flow.css">
+  <script defer src="/studio-flow.js"></script>
 </head>
 <body>
   <a class="scientific-skip" href="#main-workspace">跳转到主要内容</a>
   <aside class="sidebar">
-    <a class="brand" href="#notebook" aria-label="我的实验"><img src="/favicon.svg" alt=""><span>镜析<span class="brand-en">COLORLENS</span></span></a>
+    <a class="brand" href="#notebook" aria-label="我的实验"><img src="/favicon.svg" alt=""><span>镜析<span class="brand-en">ColorLens</span></span></a>
     <div class="workspace-label">实验空间 <span>LOCAL</span></div>
     <nav aria-label="主导航">
       <button class="nav-button active" id="nav-notebook"><svg viewBox="0 0 24 24"><path d="M7 3h10a2 2 0 0 1 2 2v16H5V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>我的实验<span class="nav-dot"></span></button>
@@ -78,6 +90,7 @@
       <section id="notebook-view" class="notebook-view">
         <div id="notebook-dashboard">
           <section class="notebook-heading"><div><h1>我的实验</h1><p>开始新的记录，或接着上次的发现。</p></div><div class="notebook-heading-actions"><button class="button primary" id="note-new" data-optic="create">新建实验</button></div></section>
+          <div id="studio-home"></div>
           <div class="workspace-overview"><section class="recent-experiment" id="note-recent" hidden aria-label="最近更新的进行中实验"><div><p class="recent-label"><span aria-hidden="true"></span>继续手头的实验</p><h2 id="note-recent-title"></h2><p id="note-recent-meta"></p><button type="button" class="button secondary" id="note-recent-open" data-optic="next">打开实验 <span aria-hidden="true">↗</span></button></div><div class="recent-optic" aria-hidden="true"><i></i><i></i><i></i></div></section>
           <section class="overview-start"><div><h2>从实验模板开始</h2><p>选一个记录框架，直接开始写。</p><a class="button secondary" href="#templates">浏览模板 <span aria-hidden="true">↗</span></a></div><div class="recent-optic" aria-hidden="true"><i></i><i></i><i></i></div></section>
           <section class="notebook-stats" aria-label="实验统计"><div><strong id="note-total">—</strong><span>全部实验</span></div><div><strong id="note-drafts">—</strong><span>进行中</span></div><div><strong id="note-completed">—</strong><span>已完成</span></div></section></div>
@@ -88,6 +101,7 @@
           <div class="note-editor-top"><button class="text-button" id="note-back" data-optic="back">所有实验</button><span id="note-save-state" data-phase="saved" role="status" aria-live="polite">正在读取记录…</span><button class="text-button" id="note-save-now" data-optic="write">立即保存</button></div>
           <div class="notebook-heading editor-heading"><div><h1 id="note-editor-heading">实验笔记</h1><p id="note-editor-provenance"></p></div><div class="note-toolbar"><details id="note-more-tools"><summary>更多操作</summary><div id="note-tool-list"><button class="button secondary" id="note-history" data-optic="history">修改历史</button><button class="button secondary" id="note-duplicate">再做一次</button></div></details><button class="button primary" id="note-complete" data-optic="check">完成并锁定</button><button class="button primary" id="note-reopen" hidden data-optic="write">添加修订</button><button class="button secondary" id="note-recover" hidden data-optic="undo">从回收站恢复</button></div></div>
           <section id="flow-record" aria-label="实验关联"></section>
+          <section id="studio-notes" hidden><header><h2>专项检测</h2><button type="button" class="studio-text" id="studio-add-note">＋ 补记检测</button><button type="button" class="studio-text" id="studio-photo">照片读数</button></header><div id="flow-assay-notes"></div><div id="studio-readings" hidden></div></section>
           <div class="note-locked" id="note-lock-notice" hidden></div>
           <div class="note-editor-grid"><div class="note-primary-column"><form class="panel note-form" id="note-form"><div class="note-section-heading"><span class="section-index">01</span><h2>实验笔记</h2><span id="note-status-badge" class="badge neutral">进行中</span></div><label class="note-title-label">实验标题<input id="note-title" maxlength="200" placeholder="例如：琥珀酸脱氢酶竞争性抑制实验"></label><div class="note-body-section"><div class="note-body-toolbar"><label for="note-body">自由笔记 · 图文正文</label><button class="button secondary" id="note-insert-image" type="button" data-optic="image">插入图片</button></div><p class="note-body-hint">把光标放在文字中，再插入图片。也可直接粘贴截图；图片后可以继续写。</p><div class="note-rich-body" id="note-rich-body"><textarea id="note-body" class="note-body-text" rows="12" maxlength="100000" aria-label="实验笔记正文" placeholder="写下今天的计划、真实观察、意外情况和想法。可在文字中插入图片。"></textarea></div></div><details class="note-metadata" open><summary>实验信息</summary><div class="note-fields"><label>实验日期<input id="note-date" type="date" required></label><label>操作者<input id="note-operator" maxlength="100" placeholder="选填"></label><label>所属课程 / 课题<input id="note-project" maxlength="120" list="note-project-options" placeholder="例如：生物化学实验"></label><label>类别<select id="note-kind"><option value="course">课程实验</option><option value="research">课题研究</option><option value="general">其他实验</option></select></label><label class="note-tags-field">标签<input id="note-tags" maxlength="400" placeholder="用逗号分隔，如：预实验, 蛋白测定"></label><label>记录方式<select id="note-template"><option value="free">自由笔记</option><option value="report">实验报告模板</option></select></label></div></details><div id="note-structured" hidden><div class="note-template-caption">可选栏目 · 自由笔记仍然保留，切换模板不会清空内容</div><label>实验目的<textarea id="note-purpose" rows="3" maxlength="20000"></textarea></label><label>材料与试剂<textarea id="note-materials" rows="4" maxlength="20000" placeholder="试剂盒可填写厂家、货号、物种、批次和说明书版本"></textarea></label><label>实验方案 / 操作步骤<textarea id="note-procedure" rows="5" maxlength="40000"></textarea></label><label>实际结果<textarea id="note-results" rows="4" maxlength="40000" placeholder="记录实际观察，不自动生成实验结果"></textarea></label><label>讨论、偏差与下一步<textarea id="note-discussion" rows="4" maxlength="40000"></textarea></label></div></form>
           <section class="panel note-events-panel"><div class="note-section-heading"><span class="section-index">02</span><h2>过程时间线</h2><span class="note-hint">添加时记录本机时间</span></div><div class="note-event-compose"><label for="note-event-text">新的观察 / 操作<textarea id="note-event-text" rows="3" maxlength="4000" placeholder="例如：14:20 开始显色；发现第三管有沉淀，已拍照保留。"></textarea></label><button class="button secondary" id="note-add-event">＋ 添加过程记录</button></div><ol id="note-events" class="note-timeline"></ol></section></div>
@@ -346,8 +360,8 @@
 
       <section id="research-settings" class="panel workspace-page" hidden>
         <div class="dialog-header"><div><h1>系统设置</h1><p>管理工作区的显示方式和数据选项。</p></div></div>
-        <div class="settings-grid"><label class="flow-glass-setting"><input type="checkbox" id="flow-opaque"> 关闭界面透明效果</label>
-          <section><h2>外观与布局</h2><label for="workbench-theme">颜色主题
+        <div class="settings-grid">
+          <section><h2>外观与布局</h2><label class="flow-glass-setting"><input type="checkbox" id="flow-opaque"> 关闭界面透明效果</label><label for="workbench-theme">颜色主题
             <select id="workbench-theme"><option value="light">浅色</option><option value="dark">深色 · 黑夜</option><option value="system">跟随系统</option><option value="auto">定时自动</option></select>
           </label><p id="theme-preview-state" role="status"></p>
           <form id="workbench-theme-schedule" hidden>
@@ -372,10 +386,10 @@
           </section>
           <section><h2>数据与设备</h2><div class="settings-actions"><button class="button secondary" type="button" data-workbench-nav="backup">数据与备份</button><button class="button secondary" type="button" data-workbench-nav="equipment">设备与预约</button></div></section>
           <section><h2>本机工作区</h2><p>当前 Windows 用户下保存。实验记录与网页版相互独立。</p><button class="button secondary" type="button" data-desktop-backup>备份本机实验库</button></section>
-          <section><h2>帮助与版本</h2><p>镜析 ColorLens · Windows 3.0 预览</p><button class="button secondary" type="button" data-workbench-nav="guide">打开使用指南</button></section>
+          <section><h2>帮助与版本</h2><p>镜析 ColorLens · Windows 3.0 预览 3</p><button class="button secondary" type="button" data-workbench-nav="guide">打开使用指南</button></section>
         </div>
       </section>
-      <footer class="page-footer"><span>镜析 ColorLens · 教学与科研显色辅助分析</span><span>Windows 3.0 预览 · 非临床用途</span></footer>
+      <footer class="page-footer"><span>镜析 ColorLens · 教学与科研显色辅助分析</span><span>Windows 3.0 预览 3 · 非临床用途</span></footer>
     </main>
   </div>
 
@@ -393,12 +407,12 @@
   </template>
   <div class="toast" id="photo-save-feedback" hidden><span id="photo-save-phase" role="status"></span><progress id="photo-save-progress" aria-label="当前照片保存进度"></progress></div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <dialog id="note-history-dialog"><div class="dialog-header"><div><span class="eyebrow">EVERY CHANGE HAS A TRACE</span><h2>修改历史</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><p class="dialog-description">自动保存、附件、过程记录和分析关联都会留下版本。历史只读；需要引用旧内容时可复制，不会覆盖当前笔记。</p><div id="note-history-list"></div><button class="button secondary" id="note-history-more" hidden>加载更多</button><pre id="note-history-preview" tabindex="0" hidden></pre></dialog>
+  <dialog id="note-history-dialog" aria-labelledby="note-history-title" aria-describedby="note-history-description"><div class="dialog-header"><div><span class="eyebrow">EVERY CHANGE HAS A TRACE</span><h2 id="note-history-title">修改历史</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><p id="note-history-description" class="dialog-description">自动保存、附件、过程记录和分析关联都会留下版本。历史只读；需要引用旧内容时可复制，不会覆盖当前笔记。</p><div id="note-history-list"></div><button class="button secondary" id="note-history-more" hidden>加载更多</button><pre id="note-history-preview" tabindex="0" hidden></pre></dialog>
   <dialog id="notebook-guide-dialog"><div class="dialog-header"><div><span class="eyebrow">START WITH A NOTE</span><h2>先记录，再分析</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><ol class="guide-steps"><li><strong>新建一次实验</strong><p>选择课程或课题，自由书写；需要报告结构时切换模板。没有照片或试剂盒也可以记录。</p></li><li><strong>边做边留下过程</strong><p>正文和未提交的过程草稿会自动保存。点击“添加过程记录”后进入带本机时间的时间线；关闭前请确认“已保存”。</p></li><li><strong>保留原始附件</strong><p>添加多张照片、CSV、PDF 或 Office 文档，单个不超过 20 MB。原件不被分析工具覆盖。</p></li><li><strong>按需关联分析</strong><p>可从照片或 CSV 附件开始。先确认实际方法、数据是否模拟及处理参数，再保存分析快照。软件不自动生成实验结论。</p></li><li><strong>复盘与带走资料</strong><p>写下结果和下一步，完成后设为只读；补充需填写修订原因。支持资料包导出、报告打印、回收站与全量备份。</p></li></ol><div class="guide-warning">实验库仅保存在本机。自动保存不是备份，修改历史也不是合规电子签名。请定期导出到另一块磁盘，不要把重要资料只放在这一台电脑上。</div><button class="button secondary full" id="note-analysis-guide">查看照片与仪器分析指南</button></dialog>
-  <dialog id="note-backup-dialog"><div class="dialog-header"><div><span class="eyebrow">YOUR DATA, ON YOUR COMPUTER</span><h2>数据与备份</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><p class="dialog-description">软件版本与实验数据分开保存。卸载或升级应用前，请先备份；自动保存不是磁盘损坏后的保障。</p><label>当前数据目录<input id="note-data-path" readonly></label><div class="backup-actions"><button class="button primary" id="note-backup-export" data-optic="export">下载全部实验备份 ZIP</button><button class="button secondary" id="note-backup-import" data-optic="import">从镜析 ZIP 恢复</button><button class="button secondary" id="note-import-legacy" data-optic="import">导入 D 盘旧版分析记录</button></div><p class="dialog-description">恢复会校验文件；相同记录编号跳过，不覆盖现有笔记。支持 V0.3 全量备份或单次实验资料包，ZIP ≤128 MB、展开后 ≤256 MB。更大的资料请关闭应用后复制整个数据目录。</p><p class="dialog-description">回收站不自动清空。SHA-256 用于发现文件变化，不是电子签名或不可篡改认证。此个人原型不提供实验室合规审计或多人权限。</p><p id="note-backup-status" role="status"></p></dialog>
-  <dialog id="note-attachment-dialog"><div class="dialog-header"><div><span class="eyebrow">USE THE ORIGINAL DATA</span><h2>从附件开始分析</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><p id="note-attachment-description" class="dialog-description"></p><label>选择实际实验方法<select id="note-attachment-assay"></select></label><label class="check-label attachment-simulation"><input id="note-attachment-simulated" type="checkbox">这是模拟 / 演示数据</label><p class="dialog-description">请确认数据来源与实际试剂盒。照片不换算吸光度；仪器 CSV 仍需符合格式模板，并确认波长与空白处理。</p><button class="button primary full" id="note-attachment-use">载入分析工具</button></dialog>
+  <dialog id="note-backup-dialog"><div class="dialog-header"><div><span class="eyebrow">YOUR DATA, ON YOUR COMPUTER</span><h2>数据与备份</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><p class="dialog-description">软件版本与实验数据分开保存。卸载或升级应用前，请先备份；自动保存不是磁盘损坏后的保障。</p><label>当前数据目录<input id="note-data-path" readonly></label><div class="backup-actions"><button class="button secondary" id="note-backup-export" data-optic="export">下载全部实验备份 ZIP</button><button class="button secondary" id="note-backup-import" data-optic="import">从镜析 ZIP 恢复</button><button class="button secondary" id="note-import-legacy" data-optic="import">导入 D 盘旧版分析记录</button></div><p class="dialog-description">恢复会校验文件；相同记录编号跳过，不覆盖现有笔记。支持 V0.3 全量备份或单次实验资料包，ZIP ≤128 MB、展开后 ≤256 MB。更大的资料请关闭应用后复制整个数据目录。</p><p class="dialog-description">回收站不自动清空。SHA-256 用于发现文件变化，不是电子签名或不可篡改认证。此个人原型不提供实验室合规审计或多人权限。</p><p id="note-backup-status" role="status"></p></dialog>
+  <dialog id="note-attachment-dialog" aria-labelledby="note-attachment-title" aria-describedby="note-attachment-description"><div class="dialog-header"><div><span class="eyebrow">USE THE ORIGINAL DATA</span><h2 id="note-attachment-title">从附件开始分析</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><p id="note-attachment-description" class="dialog-description"></p><label>选择实际实验方法<select id="note-attachment-assay"></select></label><label class="check-label attachment-simulation"><input id="note-attachment-simulated" type="checkbox">这是模拟 / 演示数据</label><p class="dialog-description">请确认数据来源与实际试剂盒。照片不换算吸光度；仪器 CSV 仍需符合格式模板，并确认波长与空白处理。</p><button class="button primary full" id="note-attachment-use">载入分析工具</button></dialog>
   <dialog id="records-dialog"><div class="dialog-header"><div><span class="eyebrow">EXPERIMENT ARCHIVE</span><h2>实验记录</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><p class="dialog-description">记录保存在本机，包含原图、区域、参数与结果。打开时自动校验文件完整性。</p><div id="records-list"></div></dialog>
   <dialog id="guide-dialog"><div class="dialog-header"><div><span class="eyebrow">QUICK START</span><h2>一次分析，五个步骤</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><ol class="guide-steps"><li><strong>导入原始照片</strong><p>从官方 App 保存眼镜照片后传入电脑，尽量保留未经二次修图的文件。也可先载入演示。</p></li><li><strong>框选有效液体</strong><p>点击“框选区域”，拖拽画矩形。也可点击“添加测量区域”，在坐标框内调整。避开管壁、液面和反光。</p></li><li><strong>指定一个对照组</strong><p>点击右侧样本，设为对照。教学与科研模式共用计算方法，科研模式展示更完整的数据。</p></li><li><strong>查看颜色与质量提示</strong><p>点击“开始分析”。RGB 为通道中位色，HSV 由该中位色转换；Lab 为逐像素转换后的通道中位数。两两 ΔE₀₀ 越小，图像颜色越接近。质量提示不能代替人工复核。</p></li><li><strong>保存可追溯的记录</strong><p>点击“保存与导出”，保存本地记录并下载 ZIP。记录包含原图、标注图、CSV、JSON 与 SHA-256 校验清单。</p></li></ol><div class="guide-warning">照片默认按 sRGB 解释，未进行色卡或设备校准。模糊提示也可能由均匀溶液触发；软件不自动剔除反光像素。仅用于教学科研辅助，不用于临床诊断。</div><div class="guide-shortcuts">快捷操作：Esc 取消框选 · 画布或选区列表中的 Delete 删除选中区域· 所有区域均可用坐标输入修改。</div></dialog>
-  <dialog id="export-dialog"><div class="dialog-header"><div><span class="eyebrow">SAVED LOCALLY</span><h2>实验记录已保存</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><div class="saved-symbol">✓</div><p>原图、测量区域、参数与分析结果已关联保存。</p><label class="saved-path-label">本机保存位置<input id="saved-path" readonly></label><div class="export-file-list"><span>原始照片</span><span>标注图 PNG</span><span>结果 CSV</span><span>色差矩阵 CSV</span><span>完整 JSON</span><span>SHA-256 清单</span></div><a class="button primary full" id="download-link" download>下载完整记录 ZIP</a><p class="dialog-description" id="export-note"></p></dialog>
+  <dialog id="export-dialog" aria-labelledby="export-title" aria-describedby="export-description"><div class="dialog-header"><div><span class="eyebrow">SAVED LOCALLY</span><h2 id="export-title">实验记录已保存</h2></div><button class="icon-button close-dialog" aria-label="关闭"><span aria-hidden="true" class="optic-mark">×</span></button></div><div class="saved-symbol">✓</div><p id="export-description">原图、测量区域、参数与分析结果已关联保存。</p><label class="saved-path-label">本机保存位置<input id="saved-path" readonly></label><div class="export-file-list"><span>原始照片</span><span>标注图 PNG</span><span>结果 CSV</span><span>色差矩阵 CSV</span><span>完整 JSON</span><span>SHA-256 清单</span></div><a class="button primary full" id="download-link" download>下载完整记录 ZIP</a><p class="dialog-description" id="export-note"></p></dialog>
 </body>
 </html>

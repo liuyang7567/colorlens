@@ -1,7 +1,6 @@
 (() => {
   // engine/src/common.mjs
   var encoder = new TextEncoder();
-  var now = () => (/* @__PURE__ */ new Date()).toISOString();
   var hex = (bytes) => Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, "0")).join("");
   var sha = async (value) => hex(await crypto.subtle.digest("SHA-256", typeof value === "string" ? encoder.encode(value) : value));
   function unbase64(value) {
@@ -249,9 +248,9 @@
         for (const [i, values] of [Object.keys(rows2[0]), ...rows2.slice(0, 10).map(Object.values)].entries()) {
           const tr = table3.insertRow();
           for (const v of values) {
-            const cell = document.createElement(i ? "td" : "th");
-            cell.textContent = v;
-            tr.append(cell);
+            const cell2 = document.createElement(i ? "td" : "th");
+            cell2.textContent = v;
+            tr.append(cell2);
           }
         }
         area.append(table3);
@@ -323,7 +322,7 @@
     }
     return content;
   }
-  async function uploadFile(entry, filename, bytes, onProgress) {
+  async function uploadFile(entry, filename, bytes, onProgress, review) {
     const ticket = await request("/api/files/begin", { id: entry.id, revision: entry.revision, filename, size: bytes.length, sha256: await sha(bytes) });
     try {
       onProgress?.(0, bytes.length, ticket.id);
@@ -332,7 +331,7 @@
         await request("/api/files/chunk", { upload_id: ticket.id, position, data: base64(bytes.subarray(position * 786432, end)) });
         onProgress?.(end, bytes.length, ticket.id);
       }
-      const result = await request("/api/files/finish", { upload_id: ticket.id, revision: entry.revision });
+      const result = await request("/api/files/finish", { upload_id: ticket.id, revision: entry.revision, reading_review: review });
       return { entry: result, file: result.attachments.find((item) => item.id === ticket.id) };
     } catch (error) {
       await request("/api/files/cancel", { upload_id: ticket.id }).catch(() => {
@@ -376,11 +375,14 @@
     const reasonField = dialog.querySelector("#note-action-reason-field");
     dialog.querySelector("#note-action-cancel").onclick = () => dialog.close();
     let pending = false;
-    return (title, description, { collectReason = false, reasonLabel = "\u4FEE\u8BA2\u539F\u56E0", minimumReasonLength = 1, invoker } = {}) => {
+    return (title, description, { collectReason = false, reasonLabel = "\u4FEE\u8BA2\u539F\u56E0", minimumReasonLength = 1, invoker, tone = "default" } = {}) => {
       if (pending) return Promise.resolve(null);
       dialog.querySelector("#note-action-title").textContent = title;
       dialog.querySelector("#note-action-description").textContent = description;
-      dialog.querySelector("#note-action-confirm").textContent = title;
+      const destructive = /移入回收站|清空|删除|丢弃|放弃|替换当前孔位|归档模板/.test(title);
+      const confirm = dialog.querySelector("#note-action-confirm");
+      confirm.textContent = title;
+      confirm.className = "button " + (tone === "danger" || tone === "default" && destructive ? "danger" : "primary");
       reasonField.hidden = !collectReason;
       reasonField.querySelector("span").textContent = reasonLabel;
       reason.disabled = !collectReason;
@@ -2187,8 +2189,8 @@
     const [px, py] = transformPoint(reverse, reference[3]);
     const referenceError = Math.hypot(rx - reference[3][0], ry - reference[3][1]);
     const primaryError = Math.hypot(px - primary[3][0], py - primary[3][1]);
-    const limit2 = (image) => Math.max(3, Math.min(10, Math.hypot(image.width, image.height) * 0.01));
-    const valid2 = referenceError <= limit2(referenceImage) && primaryError <= limit2(primaryImage);
+    const limit3 = (image) => Math.max(3, Math.min(10, Math.hypot(image.width, image.height) * 0.01));
+    const valid2 = referenceError <= limit3(referenceImage) && primaryError <= limit3(primaryImage);
     return {
       valid: valid2,
       forward,
@@ -2870,8 +2872,8 @@
     scroll.tabIndex = 0;
     const table3 = document.createElement("table"), head = document.createElement("thead"), body = document.createElement("tbody"), heading = document.createElement("tr");
     for (const title of headers) {
-      const cell = textNode(heading, "th", title);
-      cell.scope = "col";
+      const cell2 = textNode(heading, "th", title);
+      cell2.scope = "col";
     }
     head.append(heading);
     for (const valuesRow of values) {
@@ -2956,7 +2958,9 @@
     inputTools.append(inputHeading, element("demo"), multiDemo, element("clear"));
     element("quick").before(inputTools);
     element("result").after(element("save"));
+    let generation = 0;
     function invalidate() {
+      ++generation;
       state.instrumentResult = null;
       element("save").hidden = true;
       element("result").replaceChildren();
@@ -3067,10 +3071,13 @@
       }
     }
     function loadCsv(raw, name, simulated) {
-      const columns = raw.split(/\r?\n/)[0].replace(/^\uFEFF/, "").split(/[,\t]/).map((value) => value.trim().replace(/^"|"$/g, ""));
+      const columns = Object.keys(parseCsv2(raw, [])[0]);
+      const types2 = [columns.includes("ct_target") && "ct", columns.includes("gene") && columns.includes("ct") && "multi_ct", columns.includes("delta_ct") && "dct"].filter(Boolean);
+      if (types2.length !== 1) throw Error("\u9700\u8981\u660E\u786E\u7684\u4E00\u79CD qPCR \u8BFB\u6570\u5217\uFF0C\u8BF7\u68C0\u67E5\u8868\u5934\u3002");
+      if (types2[0] === "dct" && element("method").value === "pfaffl" || types2[0] !== "ct" && element("method").value === "standard") throw Error("\u8868\u683C\u5217\u4E0E\u5F53\u524D\u65B9\u6CD5\u4E0D\u5339\u914D\uFF0C\u8BF7\u5148\u6838\u5BF9\u65B9\u6CD5\u3002");
       element("entrymode").value = "batch";
       element("csv").value = raw;
-      element("input-type").value = columns.includes("ct_target") ? "ct" : columns.includes("gene") && columns.includes("ct") ? "multi_ct" : "dct";
+      element("input-type").value = types2[0];
       activeInputType = element("input-type").value;
       element("quick-samples").value = "";
       element("quick-controls").value = "";
@@ -3130,8 +3137,12 @@
       if (file) await window.ColorLensCloud.previewValues(file, "qPCR", loadCsv);
     };
     element("demo").onclick = async () => {
+      if (state.busy) return;
+      const token2 = ++generation, route = location.hash;
+      const live = () => token2 === generation && location.hash === route && state.assayId === "qpcr" && state.path === "instrument" && !state.busy;
       try {
         const demo = await api("/api/instrument/demo", { assay_id: "qpcr" });
+        if (!live() || document.querySelector("#reading-photo-dialog[open]")) return;
         element("method").value = demo.method;
         element("input-type").value = demo.input_type;
         activeInputType = demo.input_type;
@@ -3153,9 +3164,12 @@
         sync();
         element("status").textContent = "\u5DF2\u8F7D\u5165\u6A21\u62DF\u6570\u636E\uFF1A\u5BF9\u7167 \u0394Ct=6\u3001\u5904\u7406 \u0394Ct=4\uFF0C\u9884\u671F \u0394\u0394Ct=-2\u3001\u8868\u8FBE\u500D\u6570=4\u3002\u786E\u8BA4\u65B9\u6CD5\u524D\u63D0\u540E\u8BA1\u7B97\u3002";
       } catch (error) {
-        element("status").textContent = error.message;
+        if (live()) element("status").textContent = error.message;
       }
     };
+    window.addEventListener("hashchange", () => {
+      ++generation;
+    });
     element("clear").onclick = async () => {
       const route = location.hash;
       if (await window.ColorLensNotebook.confirmAction("\u6E05\u7A7A qPCR \u8F93\u5165", "\u6E05\u7A7A\u672C\u9875\u8F93\u5165\u540E\u53EF\u4EE5\u5F00\u59CB\u4E00\u4EFD\u65B0\u6570\u636E\u3002\u5DF2\u4FDD\u5B58\u7684\u7ED3\u679C\u4ECD\u53EF\u5728\u5206\u6790\u5FEB\u7167\u4E2D\u67E5\u770B\u3002") && location.hash === route && state.assayId === "qpcr" && !state.busy) clearInputs();
@@ -3543,8 +3557,8 @@
     scroll.tabIndex = 0;
     const grid = document.createElement("table"), head = document.createElement("thead"), body = document.createElement("tbody"), header = document.createElement("tr");
     for (const heading of headings) {
-      const cell = appendText(header, "th", heading);
-      cell.scope = "col";
+      const cell2 = appendText(header, "th", heading);
+      cell2.scope = "col";
     }
     head.append(header);
     for (const values of rows2) {
@@ -4255,6 +4269,7 @@
     }
     async function createFrom(record) {
       if (busy) return;
+      if (window.ColorLensBridge) return window.ColorLensBridge.newFromTemplate(record);
       busy = true;
       try {
         await window.ColorLensNotebook.flush();
@@ -4458,6 +4473,304 @@
     return { open, renderNote, readNote };
   }
 
+  // engine/web/sample-batch.mjs
+  var limit2 = 48;
+  var boxLabel = (box) => [box.freezer, box.rack, box.name].join(" / ");
+  var entryLabel = (entry) => entry ? `${entry.title} \xB7 \u7F16\u53F7 ${entry.id} \xB7 \u7248\u672C ${entry.revision}` : "\u672C\u6279\u4E0D\u5173\u8054\u5B9E\u9A8C";
+  function cell(tag3, text2) {
+    const item = document.createElement(tag3);
+    item.textContent = text2;
+    return item;
+  }
+  function openSampleBatch({ settings: settings2, boxes, source, isCurrent, confirm }) {
+    if (document.getElementById("sample-batch-dialog")?.open) throw Error("\u6279\u91CF\u5EFA\u6863\u7A97\u53E3\u5DF2\u7ECF\u6253\u5F00\u3002");
+    if (!document.querySelector('link[href="/sample-batch.css"]')) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/sample-batch.css";
+      document.head.append(link);
+    }
+    const dialog = document.createElement("dialog");
+    dialog.id = "sample-batch-dialog";
+    dialog.setAttribute("aria-labelledby", "sample-batch-title");
+    dialog.innerHTML = `
+    <header><div><h2 id="sample-batch-title">\u6279\u91CF\u5EFA\u6863</h2>
+      <p>\u6211\u7684\u79C1\u6709\u6837\u672C \xB7 \u9694\u79BB\u9884\u89C8\u8BF7\u4F7F\u7528\u6A21\u62DF\u8D44\u6599 \xB7 \u7F16\u53F7\u548C\u5355\u4F4D\u4FDD\u5B58\u540E\u56FA\u5B9A\uFF0C\u7559\u7A7A\u76D2\u4F4D\u5C06\u6807\u8BB0\u4E3A\u5F85\u5B9A\u4F4D\u3002</p></div>
+      <strong id="sample-batch-count"></strong>
+    </header>
+    <div class="sb-body">
+      <form id="sample-batch-editor" autocomplete="off">
+        <div class="sb-link">
+          <label>\u67E5\u627E\u4E2A\u4EBA\u5B9E\u9A8C<input id="sample-batch-query" type="search" maxlength="200" placeholder="\u6807\u9898\u3001\u7F16\u53F7\u6216\u65E5\u671F"></label>
+          <label>\u5173\u8054\u5B9E\u9A8C\uFF08\u5168\u6279\u53EF\u9009\uFF09<select id="sample-batch-entry"></select></label>
+          <button class="button secondary" type="button" id="sample-batch-reload">\u5237\u65B0\u5B9E\u9A8C</button>
+        </div>
+        <p id="sample-batch-source" aria-live="polite"></p>
+        <details class="sb-common"><summary>\u5171\u540C\u8D44\u6599\uFF08\u53EF\u9009\uFF09</summary>
+          <div><label>\u6765\u6E90<input name="origin" maxlength="200" placeholder="\u8BF7\u52FF\u586B\u5199\u8EAB\u4EFD\u4FE1\u606F" aria-label="\u6765\u6E90"></label>
+          <label>\u6279\u6B21<input name="batch" maxlength="100" aria-label="\u6279\u6B21"></label>
+          <label>\u91C7\u96C6\u65E5\u671F<input name="collected_on" type="date" aria-label="\u91C7\u96C6\u65E5\u671F"></label></div>
+        </details>
+        <div class="sb-toolbar"><h3>\u9010\u7BA1\u767B\u8BB0</h3>
+          <small>\u65B0\u589E\u7A7A\u884C\u6CBF\u7528\u4E0A\u4E00\u7BA1\u7684\u7C7B\u522B\u548C\u5355\u4F4D</small>
+          <button class="button secondary" type="button" id="sample-batch-add">\u65B0\u589E\u7A7A\u884C</button>
+        </div>
+        <div id="sample-batch-rows"></div>
+      </form>
+      <section id="sample-batch-review" tabindex="-1" hidden>
+        <h3>\u6838\u5BF9\u5EFA\u6863\u6E05\u5355</h3>
+        <p class="sb-target"></p><p class="sb-summary"></p>
+        <div class="sb-table-wrap"><table><thead><tr><th>\u7F16\u53F7</th><th>\u540D\u79F0 / \u90E8\u4F4D</th><th>\u7C7B\u522B</th><th>\u521D\u59CB\u6570\u91CF</th><th>\u51BB\u5B58\u4F4D\u7F6E</th></tr></thead>
+          <tbody></tbody></table></div>
+      </section>
+    </div>
+    <p id="sample-batch-message" role="status" aria-live="polite"></p>
+    <footer>
+      <button class="button secondary" type="button" id="sample-batch-cancel">\u53D6\u6D88</button>
+      <button class="button secondary" type="button" id="sample-batch-edit" hidden>\u8FD4\u56DE\u4FEE\u6539</button>
+      <button class="button secondary" type="button" id="sample-batch-preview">\u9884\u89C8\u6E05\u5355</button>
+      <button class="button primary" type="button" id="sample-batch-save" disabled>\u786E\u8BA4\u5EFA\u6863</button>
+    </footer>`;
+    const get = (id) => dialog.querySelector("#sample-batch-" + id);
+    const form = get("editor"), review = get("review"), list = get("rows"), add = get("add");
+    const search = get("query"), select = get("entry"), refresh = get("reload"), message = get("message");
+    const preview = get("preview"), edit = get("edit"), save = get("save"), cancel = get("cancel");
+    const locations = new Map(boxes.map((box) => [box.id, boxLabel(box)]));
+    let options = /* @__PURE__ */ new Map(), pending = null, saved = null, busy = false, dirty = false, loading = false;
+    const live = () => dialog.open && isCurrent();
+    const notify2 = (text2 = "", error = false) => {
+      message.textContent = text2;
+      message.toggleAttribute("data-error", error);
+    };
+    function editing() {
+      pending = null;
+      review.hidden = edit.hidden = save.disabled = true;
+      form.hidden = preview.hidden = false;
+      notify2();
+    }
+    function changed() {
+      dirty = true;
+      editing();
+    }
+    form.oninput = form.onchange = changed;
+    form.onsubmit = (event) => event.preventDefault();
+    function showEntry() {
+      const entry = options.get(select.value);
+      const state2 = get("source");
+      state2.textContent = select.value === "?" ? "\u8BF7\u91CD\u65B0\u9009\u62E9\u5B9E\u9A8C\uFF0C\u6216\u660E\u786E\u9009\u62E9\u201C\u4E0D\u5173\u8054\u5B9E\u9A8C\u201D\u3002" : entryLabel(entry);
+      state2.dataset.state = select.value === "?" ? "warning" : entry ? "linked" : "unlinked";
+    }
+    function fillEntries(selected) {
+      const query2 = search.value.trim().toLowerCase();
+      const placeholder = new Option("\u8BF7\u9009\u62E9\u5B9E\u9A8C\u6216\u4E0D\u5173\u8054", "?");
+      placeholder.disabled = true;
+      select.replaceChildren(placeholder, new Option("\u4E0D\u5173\u8054\u5B9E\u9A8C", ""));
+      for (const entry of options.values()) {
+        if (query2 && ![entry.title, entry.id, entry.date].some((value) => value.toLowerCase().includes(query2))) continue;
+        select.add(new Option(`${entry.id.slice(0, 8)} \xB7 ${entry.title} \xB7 ${entry.date} \xB7 \u7248\u672C ${entry.revision}`, entry.id));
+      }
+      select.value = selected;
+      showEntry();
+    }
+    async function loadEntries(initial) {
+      if (busy || loading) return;
+      const mustChoose = initial ? Boolean(source) : Boolean(select.value || search.value);
+      loading = select.disabled = search.disabled = refresh.disabled = preview.disabled = true;
+      editing();
+      search.value = "";
+      get("source").textContent = "\u6B63\u5728\u8BFB\u53D6\u672C\u673A\u5B9E\u9A8C\u2026";
+      try {
+        const result = await request("/api/samples/entry-options", {});
+        if (!dialog.open) return;
+        options = new Map(result.entries.map((entry) => [entry.id, entry]));
+        const match = initial && source && live() && options.get(source.id)?.revision === source.revision;
+        fillEntries(match ? source.id : mustChoose ? "?" : "");
+        if (initial && source && !match) notify2("\u6765\u6E90\u5B9E\u9A8C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u6838\u5BF9\u7F16\u53F7\u548C\u7248\u672C\u540E\u91CD\u65B0\u9009\u62E9\u3002", true);
+      } catch (error) {
+        options.clear();
+        fillEntries("?");
+        notify2("\u8BFB\u53D6\u4E2A\u4EBA\u5B9E\u9A8C\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u6216\u660E\u786E\u9009\u62E9\u4E0D\u5173\u8054\u3002" + error.message, true);
+      } finally {
+        loading = select.disabled = search.disabled = refresh.disabled = preview.disabled = false;
+      }
+    }
+    select.onchange = showEntry;
+    search.oninput = () => fillEntries("?");
+    refresh.onclick = () => loadEntries(false);
+    function renumber() {
+      const count = list.childElementCount;
+      get("count").textContent = count + " / " + limit2 + " \u7BA1";
+      add.disabled = count >= limit2;
+      for (const [i, row] of Array.from(list.children).entries()) {
+        row.setAttribute("aria-label", `\u7B2C ${i + 1} \u7BA1`);
+        row.querySelector("strong").textContent = String(i + 1).padStart(2, "0");
+        const remove = row.querySelector("button");
+        remove.setAttribute("aria-label", `\u5220\u9664\u7B2C ${i + 1} \u7BA1`);
+        remove.disabled = count === 1;
+      }
+    }
+    async function discard(title, description, button4) {
+      if (busy) return false;
+      busy = true;
+      try {
+        return await confirm(title, description, button4);
+      } finally {
+        busy = false;
+      }
+    }
+    function appendRow() {
+      if (busy || list.childElementCount >= limit2) return;
+      const previous = list.lastElementChild;
+      const row = document.createElement("div");
+      row.className = "sb-row";
+      row.setAttribute("role", "group");
+      row.innerHTML = `
+      <strong></strong>
+      <label>\u6837\u672C\u7F16\u53F7<input name="code" maxlength="60" required></label>
+      <label>\u540D\u79F0 / \u90E8\u4F4D<input name="name" maxlength="120" required></label>
+      <label>\u7C7B\u522B<select name="kind"></select></label>
+      <label>\u521D\u59CB\u6570\u91CF<input name="quantity" inputmode="decimal" maxlength="16" required></label>
+      <label>\u5355\u4F4D<select name="unit"></select></label>
+      <label>\u51BB\u5B58\u76D2<select name="box_id"><option value="">\u5F85\u5B9A\u4F4D</option></select></label>
+      <label>\u5B54\u4F4D<input name="slot" maxlength="3" placeholder="\u5982 A1" disabled></label>
+      <button type="button" class="button secondary">\u5220\u9664</button>`;
+      for (const [key, items, fallback] of [["kind", settings2.kinds, "\u5176\u4ED6"], ["unit", settings2.units, "\u652F"]]) {
+        const selector = '[name="' + key + '"]', control = row.querySelector(selector);
+        for (const item of items) control.add(new Option(item, item));
+        control.value = previous?.querySelector(selector).value ?? fallback;
+      }
+      const box = row.querySelector("[name=box_id]"), slot = row.querySelector("[name=slot]");
+      for (const [id, label] of locations) box.add(new Option(label, id));
+      box.onchange = () => {
+        slot.value = "";
+        slot.disabled = !box.value;
+        slot.required = Boolean(box.value);
+        box.title = locations.get(box.value) || "\u5F85\u5B9A\u4F4D";
+      };
+      const remove = row.querySelector("button");
+      remove.onclick = async () => {
+        if (busy || list.childElementCount <= 1) return;
+        if ((box.value || Array.from(row.querySelectorAll("input")).some((input) => input.value)) && !await discard("\u5220\u9664\u8FD9\u7BA1", row.getAttribute("aria-label") + "\u7684\u8F93\u5165\u5C06\u4ECE\u672C\u6279\u6E05\u5355\u4E2D\u79FB\u9664\u3002", remove)) return;
+        row.remove();
+        renumber();
+        changed();
+        add.focus();
+      };
+      list.append(row);
+      renumber();
+      return row;
+    }
+    add.onclick = () => {
+      const row = appendRow();
+      if (row) {
+        changed();
+        row.querySelector("input").focus();
+      }
+    };
+    appendRow();
+    appendRow();
+    function read() {
+      const entry = options.get(select.value);
+      if (select.selectedIndex < 0 || select.value && !entry) throw Error("\u8BF7\u6838\u5BF9\u5173\u8054\u5B9E\u9A8C\uFF0C\u6216\u9009\u62E9\u201C\u4E0D\u5173\u8054\u5B9E\u9A8C\u201D\u3002");
+      const shared = Object.fromEntries(Array.from(form.querySelectorAll(".sb-common input"), (input) => [input.name, input.value.trim()]));
+      const samples = Array.from(list.children, (row) => {
+        const item = Object.fromEntries(Array.from(row.querySelectorAll("input,select"), (input) => [input.name, input.value.trim()]));
+        return { ...shared, ...item, box_id: item.box_id || null, slot: item.slot.toUpperCase() || null };
+      });
+      return entry ? { samples, entry_id: entry.id, entry_revision: entry.revision } : { samples };
+    }
+    function showPlan(result) {
+      const { samples, entry } = result, shared = samples[0];
+      const placed = samples.filter((item) => item.box_id).length;
+      review.querySelector(".sb-target").textContent = entry ? `\u9010\u7BA1\u5173\u8054\u81F3 ${entryLabel(entry)}` : entryLabel(null);
+      review.querySelector(".sb-summary").textContent = [
+        `${samples.length} \u7BA1`,
+        `\u5DF2\u6307\u5B9A\u4F4D\u7F6E ${placed} \u7BA1`,
+        `\u5F85\u5B9A\u4F4D ${samples.length - placed} \u7BA1`,
+        shared.origin && "\u6765\u6E90 " + shared.origin,
+        shared.batch && "\u6279\u6B21 " + shared.batch,
+        shared.collected_on && "\u91C7\u96C6\u65E5\u671F " + shared.collected_on
+      ].filter(Boolean).join(" \xB7 ");
+      const body = review.querySelector("tbody");
+      body.replaceChildren();
+      for (const sample of samples) {
+        const row = document.createElement("tr");
+        const position = sample.box_id ? locations.get(sample.box_id) + " / " + sample.slot : "\u5F85\u5B9A\u4F4D";
+        for (const value of [sample.code, sample.name, sample.kind, sample.quantity + " " + sample.unit, position]) {
+          row.append(cell("td", value));
+        }
+        body.append(row);
+      }
+      form.hidden = preview.hidden = true;
+      review.hidden = edit.hidden = save.disabled = false;
+      dialog.querySelector(".sb-body").scrollTop = 0;
+      notify2("\u8BF7\u9010\u7BA1\u6838\u5BF9\u3002\u786E\u8BA4\u540E\u4E00\u6B21\u5199\u5165\u672C\u673A\u53F0\u8D26\uFF0C\u4EFB\u4E00\u51B2\u7A81\u5C06\u6574\u6279\u53D6\u6D88\u3002");
+    }
+    async function send(commit) {
+      if (busy || loading || saved || commit !== Boolean(pending) || !dialog.open) return;
+      let restoreFocus = null;
+      try {
+        if (!live()) throw Error("\u6837\u672C\u9875\u6216\u6765\u6E90\u5B9E\u9A8C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u53D6\u6D88\u540E\u91CD\u65B0\u6253\u5F00\u3002");
+        if (!commit && !form.reportValidity()) return;
+        const data = read(), snapshot = JSON.stringify(data);
+        if (commit && pending.snapshot !== snapshot) throw Error("\u6E05\u5355\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9884\u89C8\u3002");
+        busy = dialog.inert = true;
+        notify2(commit ? "\u6B63\u5728\u767B\u8BB0\u672C\u6279\u6837\u672C\u2026" : "\u6B63\u5728\u6838\u5BF9\u7F16\u53F7\u3001\u76D2\u4F4D\u4E0E\u5B9E\u9A8C\u7248\u672C\u2026");
+        if (commit) {
+          saved = await request("/api/samples/create-batch", { ...data, key: pending.key });
+          dialog.close();
+          return;
+        }
+        const result = await request("/api/samples/create-preview", data);
+        if (!live() || JSON.stringify(read()) !== snapshot || result.entry?.id !== data.entry_id || result.entry?.revision !== data.entry_revision || result.samples.length !== data.samples.length || !result.key) {
+          throw Error("\u9884\u89C8\u4E0E\u5F53\u524D\u9009\u62E9\u4E0D\u7B26\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u9884\u89C8\u3002");
+        }
+        pending = { snapshot, key: result.key };
+        showPlan(result);
+      } catch (error) {
+        editing();
+        restoreFocus = preview;
+        notify2(error.message, true);
+      } finally {
+        busy = dialog.inert = false;
+        if (dialog.open) (pending ? review : restoreFocus)?.focus({ preventScroll: true });
+      }
+    }
+    edit.onclick = () => {
+      editing();
+      preview.focus();
+    };
+    preview.onclick = () => send(false);
+    save.onclick = () => send(true);
+    async function close() {
+      if (busy || saved) return;
+      if (!dirty || await discard("\u653E\u5F03\u672C\u6279\u8F93\u5165", "\u53D6\u6D88\u5EFA\u6863\u5C06\u6E05\u7A7A\u672C\u6B21\u586B\u5199\u7684\u6240\u6709\u6837\u672C\uFF0C\u53F0\u8D26\u4FDD\u6301\u4E0D\u53D8\u3002", cancel)) dialog.close();
+    }
+    cancel.onclick = close;
+    dialog.oncancel = (event) => {
+      event.preventDefault();
+      void close();
+    };
+    const guardUnload = (event) => {
+      if (dialog.open && dirty && !saved) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", guardUnload);
+    return new Promise((resolve) => {
+      dialog.onclose = () => {
+        window.removeEventListener("beforeunload", guardUnload);
+        dialog.remove();
+        resolve(saved);
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+      list.querySelector("input").focus();
+      void loadEntries(true);
+    });
+  }
+
   // engine/web/samples.mjs
   var validId = (value) => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
   function requireLinkedNote(sample, entryId) {
@@ -4521,7 +4834,7 @@
     return { follow, consume };
   }
   var element4 = (id) => document.getElementById(id);
-  var roleNames = { owner: "\u8D1F\u8D23\u4EBA / \u79C1\u6709\u6240\u6709\u8005", editor: "\u7F16\u8F91\u8005", reviewer: "\u8BC4\u9605\u8005\uFF08\u6837\u672C\u53EA\u8BFB\uFF09", viewer: "\u53EA\u8BFB\u6210\u5458" };
+  var roleNames = { owner: "\u672C\u673A\u7528\u6237", editor: "\u7F16\u8F91\u8005", reviewer: "\u8BC4\u9605\u8005\uFF08\u6837\u672C\u53EA\u8BFB\uFF09", viewer: "\u53EA\u8BFB\u6210\u5458" };
   var actionNames = { create: "\u767B\u8BB0", edit: "\u8D44\u6599\u4FEE\u8BA2", consume: "\u9886\u7528", add: "\u8865\u5165", correct: "\u76D8\u70B9\u6821\u6B63", move: "\u79FB\u5E93", aliquot: "\u5206\u88C5\u8F6C\u51FA", retire: "\u8017\u5C3D\u5F52\u6863", restore: "\u6062\u590D" };
   function node2(tag3, text2, className) {
     const result = document.createElement(tag3);
@@ -4678,12 +4991,12 @@
           element4("sample-map-box").value = value.box_id;
           const loaded = await renderMap(void 0, token2);
           if (!isCurrent(token2) || current !== value) return;
-          const cell = element4("sample-map").querySelector('[aria-current="true"]');
-          if (!loaded || cell?.dataset.slot !== value.slot) {
+          const cell2 = element4("sample-map").querySelector('[aria-current="true"]');
+          if (!loaded || cell2?.dataset.slot !== value.slot) {
             status("\u5F53\u524D\u76D2\u4F4D\u4E0E\u8BE6\u60C5\u4E0D\u7B26\uFF0C\u8BF7\u5237\u65B0\u6837\u672C\u3002");
             return;
           }
-          cell.scrollIntoView({ block: "center", inline: "center" });
+          cell2.scrollIntoView({ block: "center", inline: "center" });
         })));
       }
     }
@@ -4704,7 +5017,40 @@
     bulk.id = "sample-batch";
     bulk.hidden = true;
     element4("sample-box-new").after(bulk);
-    let moving = false;
+    const bulkCreate = button("\u6279\u91CF\u5EFA\u6863", batchCreateDialog);
+    bulkCreate.id = "sample-batch-new";
+    bulkCreate.hidden = true;
+    element4("sample-box-new").after(bulkCreate);
+    let moving = false, creating = false;
+    async function batchCreateDialog(event) {
+      if (moving || creating || page.inert || page.hidden || workspace !== "private" || !canWrite() || !listing || !settings2) return;
+      if (!await mayReplace(event.currentTarget) || page.hidden || page.inert) return;
+      if (dirty) resetDetails();
+      const token2 = viewSerial, selected = listing;
+      const source = context && context.revision && notebook.getEntry()?.id === context.id ? context : void 0;
+      creating = true;
+      let saved;
+      try {
+        saved = await openSampleBatch({
+          settings: settings2,
+          boxes: selected.boxes,
+          source,
+          isCurrent: () => isCurrent(token2) && selected === listing,
+          confirm: (title, description, invoker) => confirmWorkspaceAction(page, title, description, invoker)
+        });
+      } catch (error) {
+        showError(error);
+      } finally {
+        creating = false;
+      }
+      if (!saved || !isCurrent(token2) || selected !== listing) return;
+      dirty = false;
+      await run(async () => {
+        if (!await refreshList(void 0, token2)) return;
+        refreshNotePanel();
+        status(`\u5DF2\u767B\u8BB0 ${saved.samples.length} \u7BA1 \xB7 \u6279\u6B21 ${saved.batch}` + (saved.entry ? " \xB7 \u5DF2\u5173\u8054\u5B9E\u9A8C\u201C" + saved.entry.title + "\u201D\u3002" : "\u3002"));
+      });
+    }
     function batchDialog() {
       if (moving || page.inert || page.hidden || workspace !== "private" || !canWrite()) return;
       if (dirty) {
@@ -4867,7 +5213,7 @@
       } finally {
         finishLoading();
       }
-      bulk.hidden = workspace !== "private" || !canWrite();
+      bulk.hidden = bulkCreate.hidden = workspace !== "private" || !canWrite();
       element4("sample-scope-label").textContent = listing.workspace + " \xB7 " + roleNames[listing.role] + (workspace === "private" ? " \xB7 \u53EA\u6709\u81EA\u5DF1\u53EF\u89C1" : " \xB7 \u6B64\u7A7A\u95F4\u7684\u6837\u672C/\u76D2\u4F4D\u5BF9\u6574\u4E2A\u56E2\u961F\u53EF\u89C1");
       element4("sample-new").hidden = element4("sample-box-new").hidden = !canWrite();
       target.replaceChildren();
@@ -4938,19 +5284,19 @@
       for (let row = 0; row < box.rows; row++) {
         for (let column2 = 1; column2 <= box.columns; column2++) {
           const slot = String.fromCharCode(65 + row) + column2, sample = bySlot.get(slot);
-          const cell = button("", async (event) => {
+          const cell2 = button("", async (event) => {
             if (!await mayReplace(event.currentTarget)) return;
             if (sample) run(() => loadSample(sample.id), element4("sample-detail-title"));
             else beginCreate(box.id, slot);
           });
-          cell.className = "sample-cell" + (sample ? " occupied" : "");
-          cell.dataset.slot = slot;
-          if (sample) cell.dataset.currentSample = sample.id;
-          cell.disabled = !sample && !writable;
-          cell.setAttribute("aria-label", slot + "\uFF0C" + (sample ? sample.code + "\uFF0C" + sample.quantity + " " + sample.unit : writable ? "\u7A7A\u4F4D\uFF0C\u767B\u8BB0\u6837\u672C" : "\u7A7A\u4F4D"));
-          cell.append(node2("strong", slot), node2("span", sample?.code ?? "\u7A7A\u4F4D"));
-          if (sample) cell.append(node2("small", sample.quantity + " " + sample.unit));
-          cells.push(cell);
+          cell2.className = "sample-cell" + (sample ? " occupied" : "");
+          cell2.dataset.slot = slot;
+          if (sample) cell2.dataset.currentSample = sample.id;
+          cell2.disabled = !sample && !writable;
+          cell2.setAttribute("aria-label", slot + "\uFF0C" + (sample ? sample.code + "\uFF0C" + sample.quantity + " " + sample.unit : writable ? "\u7A7A\u4F4D\uFF0C\u767B\u8BB0\u6837\u672C" : "\u7A7A\u4F4D"));
+          cell2.append(node2("strong", slot), node2("span", sample?.code ?? "\u7A7A\u4F4D"));
+          if (sample) cell2.append(node2("small", sample.quantity + " " + sample.unit));
+          cells.push(cell2);
         }
       }
       target.replaceChildren(...cells);
@@ -5347,7 +5693,7 @@
         await notebook.flush();
         const entry = notebook.getEntry();
         if (viewSerial !== token2 || !id || entry?.id !== id || entry.deleted) return;
-        context = { id: entry.id, title: entry.data.title };
+        context = { id: entry.id, title: entry.data.title, revision: entry.revision };
         element4("sample-context").hidden = false;
         element4("sample-context").textContent = `\u6B63\u5728\u5173\u8054\u5B9E\u9A8C\u201C${context.title}\u201D\u3002\u9009\u62E9\u6837\u672C\u540E\uFF0C\u5728\u201C\u5173\u8054\u5B9E\u9A8C\u201D\u4E2D\u786E\u8BA4\u3002`;
         await notebook.openPage("samples");
@@ -5378,7 +5724,7 @@
   var statusNames = { pending: "\u5F85\u5BA1\u6279", approved: "\u5DF2\u6279\u51C6\uFF0C\u5F85\u5230\u8D27", partial: "\u5206\u6279\u5230\u8D27\u4E2D", received: "\u5DF2\u5168\u90E8\u5230\u8D27", rejected: "\u5DF2\u9A73\u56DE", cancelled: "\u5DF2\u53D6\u6D88", closed: "\u5DF2\u5173\u95ED\u5269\u4F59\u91CF" };
   var actionNames2 = { create: "\u9996\u6B21\u767B\u8BB0/\u7533\u8BF7", consume: "\u9886\u7528", add: "\u8865\u5165", correct: "\u76D8\u70B9\u6821\u6B63", edit: "\u8D44\u6599\u4FEE\u8BA2", dispose: "\u62A5\u5E9F", retire: "\u8017\u5C3D\u5F52\u6863", restore: "\u6062\u590D", receive: "\u5230\u8D27\u5165\u5E93", approve: "\u5BA1\u6279\u901A\u8FC7", reject: "\u9A73\u56DE", cancel: "\u53D6\u6D88", close: "\u5173\u95ED\u672A\u5230\u8D27\u4F59\u91CF", comment: "\u8FFD\u52A0\u8BF4\u660E" };
   var expiryNames = { expired: "\u5DF2\u8FC7\u767B\u8BB0\u6709\u6548\u671F\uFF0C\u7981\u6B62\u6B63\u5E38\u9886\u7528", today: "\u4ECA\u5929\u5230\u671F", soon: "30 \u5929\u5185\u5230\u671F", unknown: "\u6709\u6548\u671F\u672A\u767B\u8BB0", valid: "\u6709\u6548\u671F\u672A\u4E34\u8FD1" };
-  var roleNames2 = { owner: "\u8D1F\u8D23\u4EBA / \u79C1\u6709\u6240\u6709\u8005", editor: "\u7F16\u8F91\u8005", reviewer: "\u8BC4\u9605\u8005\uFF08\u5E93\u5B58\u4E0E\u91C7\u8D2D\u53EA\u8BFB\uFF09", viewer: "\u53EA\u8BFB\u6210\u5458" };
+  var roleNames2 = { owner: "\u672C\u673A\u7528\u6237", editor: "\u7F16\u8F91\u8005", reviewer: "\u8BC4\u9605\u8005\uFF08\u5E93\u5B58\u4E0E\u91C7\u8D2D\u53EA\u8BFB\uFF09", viewer: "\u53EA\u8BFB\u6210\u5458" };
   var summaryLabels = { active: "\u4F7F\u7528\u4E2D", low: "\u4F4E\u5E93\u5B58", soon: "30 \u5929\u5185\u5230\u671F", expired: "\u5DF2\u8FC7\u671F", unknown: "\u6709\u6548\u671F\u672A\u767B\u8BB0", archived: "\u5DF2\u5F52\u6863" };
   var purchaseStates = { pending: "\u5F85\u5BA1\u6279", approved: "\u5F85\u5230\u8D27", partial: "\u5206\u6279\u5230\u8D27", closed: "\u5DF2\u7ED3\u675F" };
   var closedStates = /* @__PURE__ */ new Set(["received", "rejected", "cancelled", "closed"]);
@@ -5410,14 +5756,14 @@
     page.hidden = true;
     page.tabIndex = -1;
     page.setAttribute("aria-labelledby", "inventory-title");
-    page.innerHTML = `<div class="dialog-header"><div><h1 id="inventory-title">\u5E93\u5B58\u4E0E\u91C7\u8D2D</h1><p>\u6309\u6279\u6B21\u7559\u5E93\u5B58\uFF0C\u6309\u5BA1\u6279\u548C\u5230\u8D27\u7559\u51ED\u636E\u3002</p></div><a href="#notebook" class="button secondary">\u8FD4\u56DE\u6211\u7684\u5B9E\u9A8C</a></div><p class="cloud-warning">\u5E93\u5B58\u548C\u6279\u6B21\u4FDD\u5B58\u5728\u672C\u673A\u5B9E\u9A8C\u5E93\u3002\u56E2\u961F\u91C7\u8D2D\u548C\u5BA1\u6279\u8BF7\u4F7F\u7528\u7F51\u9875\u7248\u3002</p><p id="inventory-status" class="cloud-status" role="status" aria-live="polite"></p>
+    page.innerHTML = `<div class="dialog-header"><div><h1 id="inventory-title">\u5E93\u5B58\u4E0E\u91C7\u8D2D</h1><p>\u6309\u6279\u6B21\u7559\u5E93\u5B58\uFF0C\u6309\u5BA1\u6279\u548C\u5230\u8D27\u7559\u51ED\u636E\u3002</p></div><a href="#notebook" class="button secondary">\u8FD4\u56DE\u6211\u7684\u5B9E\u9A8C</a></div><p class="cloud-warning">\u5E93\u5B58\u548C\u6279\u6B21\u4EC5\u4FDD\u5B58\u5728\u672C\u673A\u5B9E\u9A8C\u5E93\uFF0C\u4EC5\u5F53\u524D Windows \u7528\u6237\u53EF\u89C1\u3002</p><p id="inventory-status" class="cloud-status" role="status" aria-live="polite"></p>
     <label>\u5E93\u5B58\u7A7A\u95F4<select id="inventory-workspace"><option value="private">\u6211\u7684\u79C1\u6709\u5E93\u5B58</option></select></label><p id="inventory-role"></p><div class="cloud-actions"><button id="inventory-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u53F0\u8D26</button><button id="inventory-new" type="button" class="button primary" data-optic="create">\u767B\u8BB0\u8BD5\u5242\u6279\u6B21</button><button id="purchase-new" type="button" class="button secondary" hidden data-optic="create">\u7533\u8BF7\u91C7\u8D2D</button></div><p id="purchase-rule">\u91C7\u8D2D\u4EC5\u5728\u56E2\u961F\u4E2D\uFF0C\u7531\u7F16\u8F91\u8005\u63D0\u4EA4\u3001\u8D1F\u8D23\u4EBA\u72EC\u7ACB\u5BA1\u6279\uFF1B\u4E0D\u652F\u6301\u8D1F\u8D23\u4EBA\u81EA\u6279\u6216\u4EE3\u7533\u8BF7\u3002</p>
     <form id="inventory-create-form" hidden><h2>\u767B\u8BB0\u65B0\u6279\u6B21</h2><p>\u7F16\u53F7\u3001\u5382\u5BB6\u3001\u8D27\u53F7\u3001\u6279\u6B21\u548C\u5355\u4F4D\u4FDD\u5B58\u540E\u56FA\u5B9A\uFF1B\u4E0D\u540C\u6279\u6B21\u8BF7\u65B0\u5EFA\uFF0C\u4E0D\u7528\u201C\u8865\u5165\u201D\u6DF7\u6279\u3002</p><div class="sample-fields"><label>\u6279\u6B21\u53F0\u8D26\u7F16\u53F7<input id="inventory-create-code" maxlength="60" required></label>${metadataFields2("inventory-create", true)}<label>\u5355\u4F4D<select id="inventory-create-unit"></select></label><label>\u521D\u59CB\u4F59\u91CF<input id="inventory-create-quantity" inputmode="decimal" maxlength="16" value="0" required></label></div><label id="inventory-consent-label" class="cloud-consent"><input id="inventory-consent" type="checkbox"> \u6211\u6709\u6743\u5411\u5F53\u524D\u56E2\u961F\u767B\u8BB0\u4EE5\u4E0A\u6279\u6B21\u8D44\u6599\uFF0C\u6240\u6709\u6210\u5458\u53EF\u89C1\u3002</label><div class="cloud-actions"><button class="button primary">\u4FDD\u5B58\u6279\u6B21</button><button id="inventory-create-cancel" type="button" class="button secondary">\u53D6\u6D88</button></div></form>
     <form id="purchase-create-form" hidden><h2>\u63D0\u4EA4\u5355\u54C1\u91C7\u8D2D\u7533\u8BF7</h2><p>\u6279\u51C6\u6570\u91CF\u3001\u5355\u4F4D\u4E0E\u9884\u8BA1\u603B\u989D\u4FDD\u5B58\u540E\u56FA\u5B9A\uFF1B\u586B\u5199\u9519\u8BEF\u53EF\u53D6\u6D88\u540E\u91CD\u65B0\u7533\u8BF7\uFF0C\u4E0D\u8986\u76D6\u5386\u53F2\u3002\u603B\u989D\u4E3A\u4EBA\u6C11\u5E01\u4F30\u8BA1\u503C\uFF0C\u4E0D\u662F\u5355\u4EF7\u6216\u5B9E\u9645\u4ED8\u6B3E\u3002</p><div class="sample-fields"><label>\u54C1\u540D<input id="purchase-create-name" maxlength="120" required></label><label>\u5382\u5BB6<input id="purchase-create-manufacturer" maxlength="200"></label><label>\u8D27\u53F7<input id="purchase-create-catalogue" maxlength="100"></label><label>\u4F9B\u5E94\u5546\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="purchase-create-supplier" maxlength="200"></label><label>\u7533\u8BF7\u6570\u91CF<input id="purchase-create-quantity" inputmode="decimal" maxlength="16" required></label><label>\u5355\u4F4D<select id="purchase-create-unit"></select></label><label>\u9884\u8BA1\u603B\u989D CNY\uFF08\u672A\u4F30\u4EF7\u53EF\u586B 0\uFF09<input id="purchase-create-estimated" inputmode="decimal" maxlength="12" value="0.00" required></label><label>\u5907\u6CE8<textarea id="purchase-create-notes" maxlength="4000" rows="2"></textarea></label></div><label>\u7533\u8BF7\u539F\u56E0<textarea id="purchase-create-reason" maxlength="2000" rows="3" required></textarea></label><label class="cloud-consent"><input id="purchase-consent" type="checkbox" required> \u6211\u6709\u6743\u5C06\u4EE5\u4E0A\u91C7\u8D2D\u8D44\u6599\u4E0E\u9884\u8BA1\u603B\u989D\u63D0\u4EA4\u7ED9\u5F53\u524D\u56E2\u961F\u7684\u6240\u6709\u6210\u5458\u3002</label><div class="cloud-actions"><button class="button primary">\u63D0\u4EA4\u5F85\u5BA1\u6279\u7533\u8BF7</button><button id="purchase-create-cancel" type="button" class="button secondary">\u53D6\u6D88</button></div></form>
     <h2>\u6279\u6B21\u4E0E\u63D0\u9192</h2><form id="inventory-filter-form" class="sample-filters"><label>\u641C\u7D22\u7F16\u53F7 / \u54C1\u540D / \u6279\u6B21 / \u8D27\u53F7<input id="inventory-query" type="search" maxlength="200"></label><label>\u72B6\u6001<select id="inventory-state"><option value="active">\u4F7F\u7528\u4E2D</option><option value="archived">\u5DF2\u5F52\u6863</option><option value="all">\u5168\u90E8</option></select></label><label>\u63D0\u9192<select id="inventory-alert-filter"><option value="all">\u5168\u90E8</option><option value="low">\u4F4E\u5E93\u5B58</option><option value="expired">\u5DF2\u8FC7\u671F</option><option value="soon">\u4ECA\u65E5 / 30 \u5929\u5185\u5230\u671F</option><option value="unknown">\u6709\u6548\u671F\u672A\u767B\u8BB0</option></select></label><button class="button secondary">\u7B5B\u9009</button></form><p id="inventory-count"></p><div id="inventory-list" class="template-catalog"></div>
     <section id="inventory-detail" hidden><div class="dialog-header"><h2 id="inventory-detail-title"></h2><div class="cloud-actions"><button id="inventory-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u6279\u6B21</button><button id="inventory-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u6279\u6B21 JSON</button></div></div><p id="inventory-detail-summary"></p><dl id="inventory-metadata" class="analysis-snapshot-meta"></dl>
     <form id="inventory-action-form"><h3>\u8BB0\u5F55\u5E93\u5B58\u53D8\u5316</h3><label>\u64CD\u4F5C<select id="inventory-action"><option value="consume">\u6B63\u5E38\u9886\u7528</option><option value="add">\u8865\u5165\u540C\u4E00\u6279\u6B21</option><option value="correct">\u76D8\u70B9\u6821\u6B63\u4E3A\u6307\u5B9A\u4F59\u91CF</option><option value="dispose">\u62A5\u5E9F / \u635F\u8017</option><option value="edit">\u4FEE\u8BA2\u540D\u79F0/\u9608\u503C/\u65E5\u671F/\u4F4D\u7F6E</option><option value="retire">\u8017\u5C3D\u540E\u5F52\u6863</option><option value="restore">\u6062\u590D\u5F52\u6863\u6279\u6B21</option></select></label><label id="inventory-link-label">\u5173\u8054\u5B9E\u9A8C\uFF08\u9009\u586B\uFF09<select id="inventory-entry"><option value="">\u6682\u4E0D\u5173\u8054</option></select></label><label id="inventory-action-quantity-label">\u672C\u6B21\u53D8\u5316\u91CF<input id="inventory-action-quantity" inputmode="decimal" maxlength="16"></label><div id="inventory-action-metadata" class="sample-fields">${metadataFields2("inventory-edit")}</div><label>\u64CD\u4F5C\u539F\u56E0<textarea id="inventory-action-reason" maxlength="2000" rows="3" required></textarea></label><button class="button primary">\u4FDD\u5B58\u5E93\u5B58\u6D41\u6C34</button></form><h3>\u6765\u6E90\u5230\u8D27\u8BB0\u5F55</h3><div id="inventory-receipts"></div><h3>\u6279\u6B21\u64CD\u4F5C\u6D41\u6C34</h3><div id="inventory-events"></div></section>
-    <h2>\u56E2\u961F\u91C7\u8D2D</h2><p>\u6B64\u5904\u4E0D\u53D7\u4E0A\u65B9\u5E93\u5B58\u7B5B\u9009\u5F71\u54CD\uFF1B\u63D0\u9192\u53EA\u5728\u9875\u9762\u663E\u793A\uFF0C\u4E0D\u53D1\u9001\u90AE\u4EF6\u6216\u901A\u77E5\u3002</p><div id="purchase-list" class="template-catalog"></div><section id="purchase-detail" hidden><div class="dialog-header"><h2 id="purchase-detail-title"></h2><div class="cloud-actions"><button id="purchase-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u7533\u8BF7</button><button id="purchase-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u7533\u8BF7 JSON</button></div></div><p id="purchase-detail-summary"></p><pre id="purchase-metadata"></pre><form id="purchase-action-form"><h3>\u5BA1\u6279 / \u5904\u7406</h3><label>\u64CD\u4F5C<select id="purchase-action"></select></label><label>\u8BF4\u660E<textarea id="purchase-action-reason" maxlength="2000" rows="3" required></textarea></label><button class="button primary">\u4FDD\u5B58\u91C7\u8D2D\u5904\u7406</button></form>
+    <h2 id="purchase-heading">\u56E2\u961F\u91C7\u8D2D</h2><p id="purchase-heading-help">\u6B64\u5904\u4E0D\u53D7\u4E0A\u65B9\u5E93\u5B58\u7B5B\u9009\u5F71\u54CD\uFF1B\u63D0\u9192\u53EA\u5728\u9875\u9762\u663E\u793A\uFF0C\u4E0D\u53D1\u9001\u90AE\u4EF6\u6216\u901A\u77E5\u3002</p><div id="purchase-list" class="template-catalog"></div><section id="purchase-detail" hidden><div class="dialog-header"><h2 id="purchase-detail-title"></h2><div class="cloud-actions"><button id="purchase-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u7533\u8BF7</button><button id="purchase-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u7533\u8BF7 JSON</button></div></div><p id="purchase-detail-summary"></p><pre id="purchase-metadata"></pre><form id="purchase-action-form"><h3>\u5BA1\u6279 / \u5904\u7406</h3><label>\u64CD\u4F5C<select id="purchase-action"></select></label><label>\u8BF4\u660E<textarea id="purchase-action-reason" maxlength="2000" rows="3" required></textarea></label><button class="button primary">\u4FDD\u5B58\u91C7\u8D2D\u5904\u7406</button></form>
     <form id="inventory-receive-form"><h3>\u4EBA\u5DE5\u786E\u8BA4\u5230\u8D27\u5E76\u5165\u5E93</h3><p class="cloud-warning">\u5230\u8D27\u7F16\u53F7\u5728\u672C\u7533\u8BF7\u5185\u552F\u4E00\u3002\u540C\u7F16\u53F7\u540C\u6570\u636E\u91CD\u8BD5\u4E0D\u4F1A\u91CD\u590D\u5165\u5E93\uFF0C\u6539\u52A8\u6570\u636E\u5219\u62D2\u7EDD\u3002\u7F51\u7EDC\u5F02\u5E38\u8BF7\u4FDD\u7559\u539F\u7F16\u53F7\u91CD\u8BD5\uFF0C\u4E0D\u8981\u91CD\u65B0\u7F16\u4E00\u4E2A\u7F16\u53F7\u3002\u5165\u5E93\u53EA\u8BB0\u5F55\u4EBA\u5DE5\u58F0\u660E\uFF0C\u4E0D\u7B49\u4E8E\u8D28\u91CF\u68C0\u9A8C\u6216\u771F\u5B9E\u4ED8\u6B3E\u3002</p><div class="sample-fields"><label>\u5230\u8D27\u7F16\u53F7\uFF08\u5982 DELIVERY-001\uFF09<input id="receive-reference" maxlength="60" required></label><label>\u672C\u6B21\u5230\u8D27\u6570\u91CF<input id="receive-quantity" inputmode="decimal" maxlength="16" required></label><label>\u5165\u5E93\u65B9\u5F0F<select id="receive-mode"><option value="new">\u5EFA\u7ACB\u65B0\u6279\u6B21\u53F0\u8D26</option><option value="existing">\u8865\u5165\u5DF2\u6709\u5339\u914D\u6279\u6B21</option></select></label></div><label id="receive-existing-label">\u76EE\u6807\u6279\u6B21\uFF08\u540C\u5355\u4F4D\u3001\u5382\u5BB6/\u8D27\u53F7\uFF1B\u65E0\u8D27\u53F7\u65F6\u8FD8\u9700\u540C\u540D\uFF09<select id="receive-lot"></select></label><div id="receive-new-fields" class="sample-fields"><label>\u65B0\u6279\u6B21\u53F0\u8D26\u7F16\u53F7<input id="receive-code" maxlength="60" required></label><label>\u5B9E\u9645\u5230\u8D27\u6279\u6B21<input id="receive-lot-number" maxlength="100" required></label><label>\u6709\u6548\u671F<input id="receive-expires" type="date"></label><label>\u4F4E\u5E93\u5B58\u9608\u503C<input id="receive-minimum" inputmode="decimal" maxlength="16" value="0" required></label><label>\u5B58\u653E\u4F4D\u7F6E / \u6761\u4EF6<input id="receive-storage" maxlength="200"></label><label>\u672C\u6279\u6B21\u5907\u6CE8<textarea id="receive-notes" maxlength="4000" rows="2"></textarea></label></div><label>\u5230\u8D27\u8BF4\u660E<textarea id="receive-reason" maxlength="2000" rows="3" required></textarea></label><button class="button primary">\u786E\u8BA4\u5230\u8D27\u5E76\u5165\u5E93</button></form><h3>\u5206\u6279\u5230\u8D27</h3><div id="purchase-receipts"></div><h3>\u7533\u8BF7\u4E0E\u5BA1\u6279\u6D41\u6C34</h3><div id="purchase-events"></div></section>`;
     document.querySelector("main").append(page);
     const filterForm = element5("inventory-filter-form"), inventoryList = element5("inventory-list");
@@ -5589,11 +5935,11 @@
           [lot.status === "archived" ? "\u5DF2\u5F52\u6863" : "\u4F7F\u7528\u4E2D", lot.alerts.low_stock && lot.status === "active" ? "\u4F4E\u5E93\u5B58" : ""]
         ];
         for (const [value, detail] of values) {
-          const cell = row.insertCell();
-          cell.dataset.label = headings[cell.cellIndex];
-          cell.setAttribute("role", "cell");
-          cell.append(node3("span", value));
-          if (detail) cell.append(node3("small", detail));
+          const cell2 = row.insertCell();
+          cell2.dataset.label = headings[cell2.cellIndex];
+          cell2.setAttribute("role", "cell");
+          cell2.append(node3("span", value));
+          if (detail) cell2.append(node3("small", detail));
         }
         const action = row.insertCell();
         action.setAttribute("role", "cell");
@@ -5669,9 +6015,11 @@
         finishLots();
         finishPurchases();
       }
+      const privateSpace = workspace === "private";
+      element5("purchase-heading").hidden = element5("purchase-heading-help").hidden = element5("purchase-rule").hidden = purchaseList.hidden = privateSpace;
       element5("inventory-role").textContent = listing.workspace + " \xB7 " + roleNames2[listing.role] + " \xB7 \u4E1A\u52A1\u65E5\u671F " + listing.business_date + "\uFF08Asia/Shanghai\uFF09";
       element5("inventory-new").hidden = !canWrite();
-      element5("purchase-new").hidden = workspace === "private" || listing.role !== "editor";
+      element5("purchase-new").hidden = privateSpace || listing.role !== "editor";
       if (previousWorkspace !== workspace) purchaseFilter = "all";
       renderOverview();
       renderLots(previousRevisions);
@@ -6016,7 +6364,7 @@
     page.innerHTML = `<div class="dialog-header"><div><h1 id="equipment-title">\u8BBE\u5907\u4E0E\u9884\u7EA6</h1><p>\u6309\u7A7A\u95F2\u65F6\u6BB5\u9884\u7EA6\uFF0C\u6309\u5B9E\u9645\u4F7F\u7528\u8865\u5145\u8BB0\u5F55\u3002</p></div><a href="#notebook" class="button secondary">\u8FD4\u56DE\u6211\u7684\u5B9E\u9A8C</a></div><p class="cloud-warning">\u672C\u673A\u8BBE\u5907\u53F0\u8D26\u548C\u9884\u7EA6\u4EC5\u4F9B\u4E2A\u4EBA\u5B89\u6392\u3002\u65F6\u95F4\u6309\u7535\u8111\u672C\u5730\u65F6\u533A\u8F93\u5165\uFF0C\u4FDD\u5B58\u4E3A UTC\u3002</p><p id="equipment-status" class="cloud-status" role="status" aria-live="polite"></p><label>\u8BBE\u5907\u7A7A\u95F4<select id="equipment-workspace"><option value="private">\u6211\u7684\u79C1\u6709\u8BBE\u5907</option></select></label><p id="equipment-role"></p><div class="cloud-actions"><button id="equipment-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u8BBE\u5907</button><button id="equipment-new" type="button" class="button primary" data-optic="create">\u767B\u8BB0\u8BBE\u5907</button></div>
     <form id="equipment-create-form" hidden><h2>\u767B\u8BB0\u8BBE\u5907</h2><div class="sample-fields"><label>\u552F\u4E00\u8BBE\u5907\u7F16\u53F7<input id="equipment-create-code" maxlength="60" required></label>${fields("equipment-create")}</div><label id="equipment-consent-label" class="cloud-consent"><input id="equipment-consent" type="checkbox"> \u6211\u6709\u6743\u5411\u5F53\u524D\u56E2\u961F\u767B\u8BB0\u6B64\u8BBE\u5907\uFF0C\u9884\u7EA6\u7528\u9014\u548C\u4F7F\u7528\u8BB0\u5F55\u5BF9\u6574\u4E2A\u56E2\u961F\u53EF\u89C1\u3002</label><div class="cloud-actions"><button class="button primary">\u4FDD\u5B58\u8BBE\u5907</button><button id="equipment-create-cancel" type="button" class="button secondary">\u53D6\u6D88</button></div></form><div class="flow-equipment-filter"><label>\u5730\u70B9<select id="equipment-location-filter"><option value="">\u5168\u90E8\u5730\u70B9</option></select></label><label>\u8BBE\u5907\u6216\u529F\u80FD<input type="search" id="equipment-find" placeholder="\u6309\u540D\u79F0\u3001\u7F16\u53F7\u3001\u578B\u53F7\u6216\u8BBE\u5907\u8BF4\u660E\u67E5\u627E"></label><span id="equipment-found" role="status"></span></div><div id="equipment-list" class="template-catalog"></div>
     <section id="equipment-detail" hidden><div class="dialog-header"><h2 id="equipment-detail-title"></h2><div class="cloud-actions"><button id="equipment-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u8BBE\u5907</button><button id="equipment-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u8BBE\u5907 JSON</button></div></div><p id="equipment-detail-summary"></p><pre id="equipment-metadata"></pre>
-    <form id="equipment-manage-form"><h3>\u8BBE\u5907\u7EF4\u62A4\u4E0E\u4FEE\u8BA2</h3><label>\u64CD\u4F5C<select id="equipment-action"><option value="edit">\u4FEE\u8BA2\u8BBE\u5907\u8D44\u6599</option><option value="maintenance">\u8FDB\u5165\u7EF4\u62A4</option><option value="available">\u6062\u590D\u53EF\u9884\u7EA6</option><option value="retire">\u9000\u5F79</option></select></label><div id="equipment-edit-fields" class="sample-fields">${fields("equipment-edit")}</div><label>\u539F\u56E0<textarea id="equipment-manage-reason" rows="2" maxlength="1000" required></textarea></label><p>\u7EF4\u62A4/\u9000\u5F79\u524D\u987B\u660E\u786E\u53D6\u6D88\u6240\u6709\u672A\u7ED3\u675F\u9884\u7EA6\uFF0C\u4E0D\u4F1A\u9759\u9ED8\u53D6\u6D88\u522B\u4EBA\u7684\u5B89\u6392\u3002</p><button class="button secondary">\u4FDD\u5B58\u8BBE\u5907\u53D8\u5316</button></form>
+    <form id="equipment-manage-form"><h3>\u8BBE\u5907\u7EF4\u62A4\u4E0E\u4FEE\u8BA2</h3><label>\u64CD\u4F5C<select id="equipment-action"><option value="edit">\u4FEE\u8BA2\u8BBE\u5907\u8D44\u6599</option><option value="maintenance">\u8FDB\u5165\u7EF4\u62A4</option><option value="available">\u6062\u590D\u53EF\u9884\u7EA6</option><option value="retire">\u9000\u5F79</option></select></label><div id="equipment-edit-fields" class="sample-fields">${fields("equipment-edit")}</div><label>\u539F\u56E0<textarea id="equipment-manage-reason" rows="2" maxlength="1000" required></textarea></label><p>\u7EF4\u62A4/\u9000\u5F79\u524D\u987B\u660E\u786E\u53D6\u6D88\u6240\u6709\u672A\u7ED3\u675F\u9884\u7EA6\uFF0C\u4E0D\u4F1A\u9759\u9ED8\u53D6\u6D88\u5DF2\u6709\u5B89\u6392\u3002</p><button class="button secondary">\u4FDD\u5B58\u8BBE\u5907\u53D8\u5316</button></form>
     <form id="equipment-book-form"><h3>\u9884\u7EA6\u4F7F\u7528</h3><p>\u6700\u77ED 1 \u5206\u949F\uFF0C\u6700\u957F 7 \u5929\uFF0C\u672A\u6765\u4E00\u5E74\u5185\uFF1B\u5141\u8BB8\u8865\u767B\u521A\u5F00\u59CB\u7684 15 \u5206\u949F\u3002\u76F8\u90BB\u65F6\u6BB5\u53EF\u9884\u7EA6\uFF0C\u91CD\u53E0\u65F6\u6BB5\u4F1A\u88AB\u6570\u636E\u5E93\u62D2\u7EDD\u3002\u4FEE\u6539\u65F6\u6BB5\u8BF7\u5148\u53D6\u6D88\u65E7\u9884\u7EA6\u518D\u65B0\u5EFA\u3002</p><div class="sample-fields"><label>\u5F00\u59CB\u65F6\u95F4\uFF08\u7535\u8111\u672C\u5730\uFF09<input id="equipment-book-start" type="datetime-local" required></label><label>\u7ED3\u675F\u65F6\u95F4\uFF08\u7535\u8111\u672C\u5730\uFF09<input id="equipment-book-end" type="datetime-local" required></label></div><label>\u5173\u8054\u5B9E\u9A8C\uFF08\u9009\u586B\uFF09<select id="equipment-book-entry"><option value="">\u6682\u4E0D\u5173\u8054</option></select></label><label>\u9884\u7EA6\u7528\u9014\uFF08\u9009\u586B\uFF09<textarea id="equipment-book-purpose" maxlength="500" rows="2"></textarea></label><button class="button primary">\u786E\u8BA4\u9884\u7EA6</button></form>
     <section class="equipment-agenda" aria-labelledby="equipment-agenda-title"><div class="equipment-agenda-heading"><h3 id="equipment-agenda-title">\u4E03\u5929\u9884\u7EA6</h3><button id="equipment-jump-book" type="button" class="button primary" hidden>\u586B\u5199\u9884\u7EA6</button></div><div class="equipment-week-controls"><label>\u8D77\u59CB\u65E5\u671F<input id="equipment-week" type="date"></label><label>\u9884\u7EA6\u72B6\u6001<select id="equipment-booking-state"><option value="all">\u5168\u90E8</option><option value="confirmed">\u5DF2\u9884\u7EA6</option><option value="cancelled">\u5DF2\u53D6\u6D88</option><option value="completed">\u5DF2\u5B8C\u6210</option></select></label><div class="equipment-week-actions"><button id="equipment-week-prev" type="button" class="button secondary">\u524D\u4E03\u5929</button><button id="equipment-week-today" type="button" class="button secondary">\u4ECE\u4ECA\u5929\u8D77</button><button id="equipment-week-next" type="button" class="button secondary">\u540E\u4E03\u5929</button></div></div><p id="equipment-booking-count" class="cloud-status" role="status"></p><ol id="equipment-days" aria-label="\u4E03\u5929\u9884\u7EA6\u6570\u91CF"></ol><div id="equipment-bookings"></div></section>
     <form id="equipment-booking-action-form" hidden><h3 id="equipment-booking-action-title">\u5904\u7406\u9884\u7EA6</h3><label>\u64CD\u4F5C<select id="equipment-booking-action"><option value="cancel">\u53D6\u6D88\u9884\u7EA6</option><option value="complete">\u586B\u5199\u5B9E\u9645\u4F7F\u7528\u8BB0\u5F55</option></select></label><div id="equipment-actual-fields" class="sample-fields"><label>\u5B9E\u9645\u5F00\u59CB\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="equipment-actual-start" type="datetime-local" required></label><label>\u5B9E\u9645\u7ED3\u675F\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="equipment-actual-end" type="datetime-local" required></label></div><label>\u8BF4\u660E<textarea id="equipment-booking-reason" maxlength="1000" rows="2" required></textarea></label><button class="button primary">\u4FDD\u5B58\u9884\u7EA6\u5904\u7406</button></form><h3>\u64CD\u4F5C\u8BB0\u5F55</h3><p id="equipment-events-count"></p><div id="equipment-events"></div></section>`;
@@ -6066,13 +6414,13 @@
       target.hidden = form.hidden;
       if (form.hidden || !day) return;
       const id = current.id, revision = current.revision;
-      const start = /* @__PURE__ */ new Date(day + "T00:00:00"), limit2 = moveDate(start, 1).getTime();
+      const start = /* @__PURE__ */ new Date(day + "T00:00:00"), limit3 = moveDate(start, 1).getTime();
       const caption = node4("p", day + " \xB7 \u6BCF\u683C 30 \u5206\u949F\uFF0C\u70B9\u9009\u540E\u53EF\u4FEE\u6539\u8D77\u6B62\u65F6\u95F4\u3002\u5DF2\u5360\u7528\u548C\u8FC7\u53BB\u7684\u65F6\u6BB5\u4E0D\u53EF\u9009\u3002");
       target.append(caption);
       const grid = node4("div", void 0, "slot-grid");
       const now2 = Date.now();
       let first2 = false;
-      for (let t = start.getTime(); t < limit2; t += 18e5) {
+      for (let t = start.getTime(); t < limit3; t += 18e5) {
         const end = t + 18e5;
         const conflict = current.bookings.some((b) => b.status === "confirmed" && b.starts_at < end && b.ends_at > t);
         const label = displayClock.format(t);
@@ -6147,7 +6495,7 @@
       } finally {
         finishLoading();
       }
-      element6("equipment-role").textContent = listing.workspace + " \xB7 " + (listing.role === "owner" ? "\u6240\u6709\u8005/\u8D1F\u8D23\u4EBA\uFF0C\u53EF\u7EF4\u62A4\u4E0E\u9884\u7EA6" : listing.role === "editor" ? "\u7F16\u8F91\u8005\uFF0C\u53EF\u9884\u7EA6" : "\u53EA\u8BFB\u6210\u5458\uFF0C\u4E0D\u53EF\u7EF4\u62A4\u6216\u9884\u7EA6");
+      element6("equipment-role").textContent = listing.workspace + " \xB7 " + (listing.role === "owner" ? "\u672C\u673A\u7528\u6237\uFF0C\u53EF\u7EF4\u62A4\u4E0E\u9884\u7EA6" : listing.role === "editor" ? "\u7F16\u8F91\u8005\uFF0C\u53EF\u9884\u7EA6" : "\u53EA\u8BFB\u6210\u5458\uFF0C\u4E0D\u53EF\u7EF4\u62A4\u6216\u9884\u7EA6");
       element6("equipment-new").hidden = listing.role !== "owner";
       target.replaceChildren();
       for (const device of listing.devices) {
@@ -6767,7 +7115,20 @@
   var builtinTemplates = [
     { id: "builtin-qpcr", revision: 1, definition: cleanTemplate({ title: "qPCR / RT-qPCR \u5B9E\u9A8C\u8BB0\u5F55", description: "\u8BB0\u5F55\u6837\u672C\u3001\u5185\u53C2\u3001\u539F\u59CB\u8BFB\u6570\u548C\u8BA1\u7B97\u524D\u63D0\uFF1B\u4E0D\u662F\u4EEA\u5668\u8BF4\u660E\u4E66\u6216\u663E\u8457\u6027\u5224\u5B9A\u3002", kind: "research", sections: { purpose: "\u8BB0\u5F55\u672C\u6B21\u6BD4\u8F83\u7684\u76EE\u6807\u57FA\u56E0\u3001\u7EC4\u522B\u53CA\u95EE\u9898\u3002", materials: "\u8BB0\u5F55\u8BD5\u5242\u3001\u5F15\u7269\u3001\u5185\u53C2\u9009\u62E9\u4F9D\u636E\u3001\u5382\u5BB6\u8D27\u53F7\u4E0E\u6279\u6B21\u3002", procedure: "\u6309\u5DF2\u9A8C\u8BC1\u7684\u672C\u5B9E\u9A8C\u5BA4\u65B9\u6848\u64CD\u4F5C\u3002\u8BB0\u5F55\u5BF9\u7167\u3001\u6280\u672F\u5B54\u4E0E\u72EC\u7ACB\u6837\u672C\u7684\u5BF9\u5E94\u5173\u7CFB\uFF0C\u4FDD\u7559\u539F\u59CB\u6269\u589E\u548C\u7194\u89E3\u8D44\u6599\u3002", results: "\u586B\u5199\u771F\u5B9E Ct / \u0394Ct \u6216\u5173\u8054\u5206\u6790\u5FEB\u7167\uFF1B\u4E0D\u8981\u628A\u672A\u6269\u589E\u586B\u4E3A 0\u3002", discussion: "\u68C0\u67E5\u6548\u7387\u3001\u5185\u53C2\u7A33\u5B9A\u6027\u3001\u5F02\u5E38\u4E0E\u672A\u6EE1\u8DB3\u7684\u524D\u63D0\uFF1B\u5047\u8BBE\u4E0E\u4E8B\u5B9E\u5206\u5F00\u8BB0\u5F55\u3002" }, fields: [field("sample_batch", "\u6837\u672C\u6279\u6B21", "text", true), field("reference_gene", "\u5185\u53C2\u540D\u79F0", "text", true), field("instrument", "\u4EEA\u5668"), field("kit_lot", "\u8BD5\u5242\u6279\u53F7")], steps: ["\u5DF2\u533A\u5206\u72EC\u7ACB\u6837\u672C\u548C\u6280\u672F\u91CD\u590D", "\u5DF2\u68C0\u67E5\u5BF9\u7167\u53CA\u539F\u59CB\u66F2\u7EBF", "\u5DF2\u4FDD\u7559\u539F\u59CB\u6570\u636E\u548C\u6240\u7528\u8BA1\u7B97\u65B9\u6CD5"] }) },
     { id: "builtin-elisa", revision: 1, definition: cleanTemplate({ title: "ELISA \u5B9E\u9A8C\u8BB0\u5F55", description: "\u7528\u4E8E\u89C4\u8303\u8BB0\u5F55\u5B9E\u9645\u8BD5\u5242\u76D2\u548C\u672C\u6279\u6B21\u6807\u51C6\u54C1\uFF1B\u5F53\u524D\u5E38\u89C4 OD \u5DE5\u5177\u4E0D\u81EA\u52A8\u53CD\u7B97\u672A\u77E5\u6D53\u5EA6\u3002", kind: "research", sections: { purpose: "\u8BB0\u5F55\u5F85\u6D4B\u6307\u6807\u3001\u6837\u672C\u4E0E\u6BD4\u8F83\u76EE\u7684\u3002", materials: "\u6309\u5B9E\u9645\u8BD5\u5242\u76D2\u586B\u5199\u5382\u5BB6\u3001\u8D27\u53F7\u3001\u7269\u79CD\u3001\u6279\u53F7\u548C\u8BF4\u660E\u4E66\u7248\u672C\u3002", procedure: "\u8BB0\u5F55\u672C\u6279\u6B21\u6807\u51C6\u54C1\u3001\u7A7A\u767D\u3001\u5BF9\u7167\u3001\u677F\u4F4D\u3001\u7A00\u91CA\u53CA\u4EEA\u5668\u8BFB\u6570\u8BBE\u7F6E\u3002\u64CD\u4F5C\u6761\u4EF6\u4EE5\u5B9E\u9645\u8BF4\u660E\u4E66\u548C\u5B9E\u9A8C\u5BA4\u65B9\u6848\u4E3A\u51C6\u3002", results: "\u4FDD\u5B58\u539F\u59CB OD\u3001\u80CC\u666F\u5904\u7406\u548C\u91CD\u590D\u5B54\u6570\u636E\uFF1B\u672A\u7ECF\u6821\u51C6\u4E0D\u5F97\u586B\u5165\u63A8\u6D4B\u6D53\u5EA6\u3002", discussion: "\u8BB0\u5F55\u5F02\u5E38\u3001\u8303\u56F4\u9650\u5236\u4E0E\u540E\u7EED\u590D\u6D4B\u8BA1\u5212\u3002" }, fields: [field("analyte", "\u68C0\u6D4B\u6307\u6807", "text", true), field("kit_lot", "\u8BD5\u5242\u76D2\u6279\u53F7", "text", true), field("sample_batch", "\u6837\u672C\u6279\u6B21"), field("dilution", "\u7A00\u91CA\u500D\u6570", "number", false, "\u500D")], steps: ["\u5DF2\u8BB0\u5F55\u5B9E\u9645\u8BF4\u660E\u4E66\u7248\u672C", "\u5DF2\u4FDD\u7559\u6807\u51C6\u54C1\u3001\u7A7A\u767D\u4E0E\u677F\u4F4D", "\u5DF2\u68C0\u67E5\u80CC\u666F\u6821\u6B63\u662F\u5426\u91CD\u590D\u6267\u884C"] }) },
-    { id: "builtin-bca", revision: 1, definition: cleanTemplate({ title: "BCA \u86CB\u767D\u6D4B\u5B9A\u8BB0\u5F55", description: "\u89C4\u8303\u8BB0\u5F55\u6807\u51C6\u54C1\u3001\u6837\u672C\u4E0E\u8BFB\u6570\uFF1B\u4E0D\u63D0\u4F9B\u66FF\u4EE3\u5B9E\u9645\u8BD5\u5242\u76D2\u7684\u56FA\u5B9A\u64CD\u4F5C\u6761\u4EF6\u3002", kind: "course", sections: { purpose: "\u8BB0\u5F55\u672C\u6B21\u6D4B\u5B9A\u76EE\u6807\u548C\u6837\u672C\u6765\u6E90\u3002", materials: "\u8BB0\u5F55\u6807\u51C6\u54C1\u3001\u6837\u672C\u7F13\u51B2\u6DB2\u3001\u8BD5\u5242\u6279\u53F7\u4E0E\u5B9E\u9645\u64CD\u4F5C\u65B9\u6848\u3002", procedure: "\u6309\u8BF4\u660E\u4E66\u548C\u5B9E\u9A8C\u5BA4\u65B9\u6848\u64CD\u4F5C\uFF0C\u8BB0\u5F55\u7A7A\u767D\u3001\u6807\u51C6\u7CFB\u5217\u3001\u91CD\u590D\u5B54\u53CA\u6837\u672C\u7A00\u91CA\u3002", results: "\u4FDD\u7559\u5B9E\u9645\u8BFB\u6570\u548C\u5904\u7406\u8FC7\u7A0B\uFF0C\u8BF4\u660E\u662F\u5426\u5DF2\u5728\u4EEA\u5668\u7AEF\u6263\u9664\u7A7A\u767D\u3002", discussion: "\u8BB0\u5F55\u5E72\u6270\u56E0\u7D20\u3001\u6D4B\u5B9A\u8303\u56F4\u548C\u9700\u590D\u6D4B\u7684\u6837\u672C\u3002" }, fields: [field("sample_batch", "\u6837\u672C\u6279\u6B21", "text", true), field("standard_lot", "\u6807\u51C6\u54C1\u6279\u6B21"), field("dilution", "\u6837\u672C\u7A00\u91CA\u500D\u6570", "number", false, "\u500D")], steps: ["\u5DF2\u8BB0\u5F55\u6837\u672C\u7F13\u51B2\u6DB2", "\u5DF2\u533A\u5206\u6807\u51C6\u54C1\u3001\u7A7A\u767D\u548C\u672A\u77E5\u6837\u672C", "\u5DF2\u4FDD\u5B58\u539F\u59CB\u8BFB\u6570"] }) }
+    { id: "builtin-bca", revision: 1, definition: cleanTemplate({ title: "BCA \u86CB\u767D\u6D4B\u5B9A\u8BB0\u5F55", description: "\u89C4\u8303\u8BB0\u5F55\u6807\u51C6\u54C1\u3001\u6837\u672C\u4E0E\u8BFB\u6570\uFF1B\u4E0D\u63D0\u4F9B\u66FF\u4EE3\u5B9E\u9645\u8BD5\u5242\u76D2\u7684\u56FA\u5B9A\u64CD\u4F5C\u6761\u4EF6\u3002", kind: "course", sections: { purpose: "\u8BB0\u5F55\u672C\u6B21\u6D4B\u5B9A\u76EE\u6807\u548C\u6837\u672C\u6765\u6E90\u3002", materials: "\u8BB0\u5F55\u6807\u51C6\u54C1\u3001\u6837\u672C\u7F13\u51B2\u6DB2\u3001\u8BD5\u5242\u6279\u53F7\u4E0E\u5B9E\u9645\u64CD\u4F5C\u65B9\u6848\u3002", procedure: "\u6309\u8BF4\u660E\u4E66\u548C\u5B9E\u9A8C\u5BA4\u65B9\u6848\u64CD\u4F5C\uFF0C\u8BB0\u5F55\u7A7A\u767D\u3001\u6807\u51C6\u7CFB\u5217\u3001\u91CD\u590D\u5B54\u53CA\u6837\u672C\u7A00\u91CA\u3002", results: "\u4FDD\u7559\u5B9E\u9645\u8BFB\u6570\u548C\u5904\u7406\u8FC7\u7A0B\uFF0C\u8BF4\u660E\u662F\u5426\u5DF2\u5728\u4EEA\u5668\u7AEF\u6263\u9664\u7A7A\u767D\u3002", discussion: "\u8BB0\u5F55\u5E72\u6270\u56E0\u7D20\u3001\u6D4B\u5B9A\u8303\u56F4\u548C\u9700\u590D\u6D4B\u7684\u6837\u672C\u3002" }, fields: [field("sample_batch", "\u6837\u672C\u6279\u6B21", "text", true), field("standard_lot", "\u6807\u51C6\u54C1\u6279\u6B21"), field("dilution", "\u6837\u672C\u7A00\u91CA\u500D\u6570", "number", false, "\u500D")], steps: ["\u5DF2\u8BB0\u5F55\u6837\u672C\u7F13\u51B2\u6DB2", "\u5DF2\u533A\u5206\u6807\u51C6\u54C1\u3001\u7A7A\u767D\u548C\u672A\u77E5\u6837\u672C", "\u5DF2\u4FDD\u5B58\u539F\u59CB\u8BFB\u6570"] }) },
+    ...[
+      ["od", "\u5E38\u89C4\u8BFB\u6570", "\u5BF9\u7167\u4EEA\u5668\u6587\u4EF6\uFF0C\u4FDD\u7559\u8BFB\u6570\u7C7B\u578B\u3001\u539F\u59CB\u5355\u4F4D\u548C\u590D\u6838\u72B6\u6001\u3002", [field("series", "\u68C0\u6D4B\u9879\u76EE", "text", true), field("instrument", "\u4EEA\u5668\u7F16\u53F7"), field("unit", "\u539F\u59CB\u5355\u4F4D"), field("reference", "\u6E90\u6587\u4EF6\u7F16\u53F7")]],
+      ["image", "\u56FE\u50CF\u663E\u8272", "\u8BB0\u5F55\u539F\u56FE\u6765\u6E90\u3001\u56FE\u50CF\u7F16\u53F7\u548C\u53C2\u7167\u8BF4\u660E\u3002", [field("image_id", "\u539F\u56FE\u7F16\u53F7", "text", true), field("series", "\u89C2\u5BDF\u9879\u76EE"), field("reference", "\u53C2\u7167\u8BF4\u660E")]],
+      ["blot", "Western blot", "\u5C06\u539F\u56FE\u3001\u68C0\u6D4B\u6307\u6807\u548C\u5F52\u4E00\u5316\u8BF4\u660E\u4FDD\u5B58\u5728\u540C\u4E00\u6761\u8BB0\u5F55\u4E2D\u3002", [field("image_id", "\u539F\u56FE\u7F16\u53F7"), field("target", "\u68C0\u6D4B\u6307\u6807", "text", true), field("reference", "\u5F52\u4E00\u5316\u4F9D\u636E"), field("batch", "\u68C0\u6D4B\u6279\u6B21")]],
+      ["flow", "\u6D41\u5F0F\u68C0\u6D4B", "\u767B\u8BB0\u6765\u6E90\u6587\u4EF6\u3001\u68C0\u6D4B\u6279\u6B21\u548C\u5206\u6790\u7248\u672C\u3002", [field("source_file", "\u6587\u4EF6\u7F16\u53F7", "text", true), field("target", "\u68C0\u6D4B\u6307\u6807"), field("batch", "\u6570\u636E\u6279\u6B21"), field("version", "\u5206\u6790\u7248\u672C")]],
+      ["other", "\u5176\u4ED6\u68C0\u6D4B", "\u4FDD\u7559\u81EA\u5B9A\u4E49\u68C0\u6D4B\u540D\u79F0\u3001\u6279\u6B21\u3001\u8D44\u6599\u6765\u6E90\u53CA\u590D\u6838\u4EBA\u3002", [field("series", "\u68C0\u6D4B\u540D\u79F0", "text", true), field("batch", "\u6570\u636E\u6279\u6B21"), field("reference", "\u8D44\u6599\u6765\u6E90"), field("reviewer", "\u590D\u6838\u4EBA")]]
+    ].map(([id, name, description, fields2]) => ({ id: "builtin-" + id, revision: 1, definition: cleanTemplate({
+      title: name + "\u8BB0\u5F55",
+      description,
+      kind: "research",
+      fields: fields2,
+      steps: ["\u5DF2\u6838\u5BF9\u5B9E\u9A8C\u548C\u6765\u6E90\u7F16\u53F7", "\u5DF2\u4FDD\u7559\u539F\u59CB\u8D44\u6599", "\u5DF2\u6807\u660E\u5F02\u5E38\u6216\u5F85\u590D\u6838\u9879"]
+    }) }))
   ];
   function templateData(payload, binding, complete = false) {
     if (!binding) return {};
@@ -6796,20 +7157,25 @@
 
   // engine/src/notebook.mjs
   var limits = { title: 200, project: 120, operator: 100, body: 1e5, purpose: 2e4, materials: 2e4, procedure: 4e4, results: 4e4, discussion: 4e4, event_draft: 4e3 };
+  var localDay = () => {
+    const date = /* @__PURE__ */ new Date(), offset = date.getTimezoneOffset();
+    return new Date(date.getTime() - offset * 6e4).toISOString().slice(0, 10);
+  };
   function cleanData(payload, binding = null) {
     check(payload && typeof payload === "object" && !Array.isArray(payload), "\u7B14\u8BB0\u683C\u5F0F\u65E0\u6548\u3002");
     const data = Object.fromEntries(Object.entries(limits).map(([key, maximum]) => [key, text(payload[key] ?? "", maximum, key)]));
     for (const key of ["title", "project", "operator"]) data[key] = data[key].trim();
     data.title ||= "\u672A\u547D\u540D\u5B9E\u9A8C";
-    data.date = payload.date || now().slice(0, 10);
+    data.date = payload.date || localDay();
     const parsedDate = new Date(data.date);
     check(/^\d{4}-\d{2}-\d{2}$/.test(data.date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === data.date, "\u5B9E\u9A8C\u65E5\u671F\u65E0\u6548\u3002");
     for (const [key, options, defaultValue] of [["kind", ["course", "research", "general"], "general"], ["template", ["free", "report"], "free"], ["status", ["draft", "complete"], "draft"]]) {
       data[key] = payload[key] || defaultValue;
       check(options.includes(data[key]), "\u8BB0\u5F55\u7C7B\u578B\u65E0\u6548\u3002");
     }
-    check(Array.isArray(payload.tags ?? []) && (payload.tags ?? []).length <= 12, "\u6807\u7B7E\u6700\u591A 12 \u4E2A\u3002");
+    check(Array.isArray(payload.tags ?? []), "\u6807\u7B7E\u683C\u5F0F\u65E0\u6548\u3002");
     data.tags = [...new Set((payload.tags ?? []).map((tag3) => text(tag3, 30, "\u6807\u7B7E", true).trim()))];
+    check(data.tags.filter((tag3) => tag3 !== "\u6A21\u62DF\u6570\u636E").length <= 12, "\u6807\u7B7E\u6700\u591A 12 \u4E2A\u3002");
     if (payload.body_format !== void 0) {
       check(payload.body_format === "inline-images-v1", "\u56FE\u6587\u683C\u5F0F\u65E0\u6548\u3002");
       data.body_format = payload.body_format;
@@ -7277,6 +7643,10 @@
         element7("note-backup-status").textContent = message;
       });
     }
+    if (path === "/api/instrument/export" && payload.entry_id) {
+      const ref = window.ColorLensReadingHistory?.reference(payload);
+      if (ref) payload = { ...payload, reading_review_id: ref };
+    }
     return request(path, payload);
   }
   async function download(path, filename) {
@@ -7299,7 +7669,12 @@
     ({ asset, referenceAsset } = next);
     inLesson = lesson;
   }
-  window.ColorLensCloud = { previewValues, ready, api: cloudApi, download, notebookDataMatches, mountChartInspection, switchPhotoSession };
+  async function keepReading(entry, file, review, csv) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const name = file.name || "SIMULATED-reading.png";
+    return uploadFile(entry, name, bytes, null, { ...review, entry_id: entry.id, table_sha256: await sha(csv) });
+  }
+  window.ColorLensCloud = { keepReading, previewValues, ready, api: cloudApi, download, notebookDataMatches, mountChartInspection, switchPhotoSession };
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelector(".topbar-right").prepend(motionButton());
     mountMotionSettings();

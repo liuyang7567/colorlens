@@ -651,6 +651,7 @@
       const entry = await api(path, {id: entryId, revision: notes.entry.revision, ...extra});
       notes.entry = entry;
       renderEditor();
+      window.ColorLensFlow?.sync();
       return entry;
     } finally {
       notes.working = false;
@@ -761,10 +762,9 @@
     if (!ticket.current()) return false;
     const owner = linked ? entryId || notes.entry?.id || null : null;
     if (owner !== notes.analysisOwner) {
-      const realInput = state.asset && !state.asset.simulated ||
-        byId("instrument-csv").value.trim() && !byId("instrument-simulated").checked ||
-        window.ColorLensElisa?.hasInput(true) || window.ColorLensQpcr?.hasInput(true);
-      if (realInput) {
+      const priorInput = state.asset && !state.asset.simulated ||
+        byId("instrument-csv").value.trim() || window.ColorLensElisa?.hasInput() || window.ColorLensQpcr?.hasInput();
+      if (priorInput) {
         if (!await confirmAction("清空输入并切换", "切换实验会清空分析工具中尚未保存的输入。原始附件和已保存的快照可以从实验记录查看。")) return false;
         if (!ticket.current() || state.busy || notes.working) return false;
       }
@@ -803,6 +803,30 @@
     return ticket.current() && old !== state.asset;
   }
 
+  async function retainReading(original,file,review,csv,stillCurrent) {
+    if(!writable()||notes.entry!==original||notes.analysisOwner!==original.id||notes.working||notes.dirty||notes.saving||state.busy||!stillCurrent())
+      throw Error("实验或仪器已变化，请重新核对。");
+    notes.working=true;
+    lockEditor();
+    try {
+      const saved=await window.ColorLensCloud.keepReading(original,file,review,csv);
+      const matched=stillCurrent() && notes.entry===original && notes.analysisOwner===original.id;
+      if(saved.entry.id!==original.id||saved.entry.revision!==original.revision+1||!saved.file)throw Error("附件版本不一致，请回到实验核对。");
+      // The new attachment is part of this experiment's next revision. Decide
+      // whether the caller's UI is still current before advancing the pointer;
+      // otherwise current() would compare the old owner with its own new version.
+      if(notes.entry===original){
+        notes.entry=saved.entry;
+        window.ColorLensBridge?.revisionAdded(original.id,original.revision,saved.entry.revision);
+      }
+      if(!matched)throw Error("原图和核对记录已保存在原实验。仪器输入已变化，未填表。");
+      return saved.file.id;
+    } finally {
+      notes.working=false;
+      lockEditor();
+    }
+  }
+
   async function analysisSaved(saved) {
     if (notes.entry?.id !== saved.entry_id) return;
     const ticket = navigation;
@@ -822,6 +846,7 @@
     renderEditor();
     byId("notebook-dashboard").hidden = true;
     byId("notebook-editor").hidden = false;
+    await window.ColorLensBridge?.archived(saved);
   }
 
   function photoReadings(result) {
@@ -1196,7 +1221,7 @@
     if (notes.dirty || notes.saving || notes.working) {event.preventDefault(); event.returnValue = "";}
   });
   document.addEventListener("visibilitychange", () => {if (document.visibilityState === "hidden" && notes.dirty) run(flush);});
-  window.ColorLensNotebook = {enterTool, dashboard, adoptPlateEntry(entry) {
+  window.ColorLensNotebook = {enterTool, dashboard, showAnalysisPath, retainReading, adoptPlateEntry(entry) {
     if(document.documentElement.dataset.workspaceView!=="plate-review" || notes.dirty || notes.working || notes.saving)return;
     if(!entry?.data || entry.deleted || entry.id!==window.ColorLensPlateReview.context().entryId)return;
     if(notes.entry?.id===entry.id && notes.entry.revision>entry.revision)return;

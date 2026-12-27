@@ -1,22 +1,25 @@
 import {AppError,check,text,uid,now,sha,token,base64,unbase64,first,rows,execute,query,json,encoder,escapeHtml} from './common.mjs';
+import {reviewInsert} from './reading-reviews.mjs';
 import {templateBinding,templateData} from './templates.mjs';
 import {archiveGuidance} from './guidance-store.mjs';
 
 const limits = {title:200,project:120,operator:100,body:100000,purpose:20000,materials:20000,procedure:40000,results:40000,discussion:40000,event_draft:4000};
+const localDay=()=>{const date=new Date(),offset=date.getTimezoneOffset();return new Date(date.getTime()-offset*60000).toISOString().slice(0,10);};
 export function cleanData(payload,binding=null) {
   check(payload && typeof payload==='object' && !Array.isArray(payload),'笔记格式无效。');
   const data = Object.fromEntries(Object.entries(limits).map(([key,maximum])=>[key,text(payload[key]??'',maximum,key)]));
   for (const key of ['title','project','operator']) data[key]=data[key].trim();
   data.title ||= '未命名实验';
-  data.date = payload.date || now().slice(0,10);
+  data.date = payload.date || localDay();
   const parsedDate=new Date(data.date);
   check(/^\d{4}-\d{2}-\d{2}$/.test(data.date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10)===data.date,'实验日期无效。');
   for (const [key,options,defaultValue] of [['kind',['course','research','general'],'general'],['template',['free','report'],'free'],['status',['draft','complete'],'draft']]) {
     data[key] = payload[key] || defaultValue;
     check(options.includes(data[key]),'记录类型无效。');
   }
-  check(Array.isArray(payload.tags ?? []) && (payload.tags??[]).length<=12,'标签最多 12 个。');
+  check(Array.isArray(payload.tags ?? []),'标签格式无效。');
   data.tags = [...new Set((payload.tags??[]).map(tag=>text(tag,30,'标签',true).trim()))];
+  check(data.tags.filter(tag=>tag!=='模拟数据').length<=12,'标签最多 12 个。');
   if (payload.body_format!==undefined) { check(payload.body_format==='inline-images-v1','图文格式无效。'); data.body_format=payload.body_format; }
   check(data.status!=='complete' || !data.event_draft.trim(),'请先提交或清空过程草稿。');
   Object.assign(data,templateData(payload,binding,data.status==='complete'));
@@ -73,12 +76,13 @@ export async function fileRow(env,user,id) {
   return file;
 }
 export async function fileBytes(env,file) {
+  check(Number.isSafeInteger(file.size)&&file.size>0&&file.size<=20*1024*1024&&Number.isSafeInteger(file.chunks)&&file.chunks>0,'附件数据异常。',409);
   const bytes=new Uint8Array(file.size);
   let offset=0;
   for (let position=0;position<file.chunks;position++) {
     const chunk=await first(env,'SELECT data FROM file_chunks WHERE file_id=? AND position=?',file.id,position);
     check(chunk,'附件数据块未上传完整。',409);
-    const part=unbase64(chunk.data);
+    let part;try{part=unbase64(chunk.data);}catch{check(false,'附件完整性校验失败。',409);}
     check(offset+part.length<=bytes.length,'附件数据异常。',409);
     bytes.set(part,offset);offset+=part.length;
   }
@@ -89,16 +93,10 @@ export async function fileResponse(env,file,preview=false) {
   const extension=file.filename.split('.').at(-1).toLowerCase();
   const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
   check(!preview || types[extension],'只能预览图片。');
-  let position=0;
-  const stream=new ReadableStream({async pull(controller) {
-    try {
-      if (position>=file.chunks) { controller.close(); return; }
-      const chunk=await first(env,'SELECT data FROM file_chunks WHERE file_id=? AND position=?',file.id,position++);
-      check(chunk,'附件块缺失。',409);
-      controller.enqueue(unbase64(chunk.data));
-    } catch(error) { controller.error(error); }
-  }});
-  return new Response(stream,{headers:{'Content-Type':preview?types[extension]:'application/octet-stream','Content-Disposition':`${preview?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`,'Content-Length':String(file.size),'X-Content-Type-Options':'nosniff'}});
+  // Verify the stored bytes before sending headers. A damaged or swapped chunk
+  // must not be served as if it were the original attachment.
+  const bytes=await fileBytes(env,file);
+  return new Response(bytes,{headers:{'Content-Type':preview?types[extension]:'application/octet-stream','Content-Disposition':`${preview?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`,'Content-Length':String(file.size),'X-Content-Type-Options':'nosniff'}});
 }
 export async function upload(env,user,path,payload) {
   if (path==='/api/files/begin') {
@@ -141,7 +139,9 @@ export async function upload(env,user,path,payload) {
     check(({jpg:jpeg,jpeg:jpeg,png,webp})[extension],'图片内容与扩展名不匹配。');
   }
   entry.attachments.push({id:file.id,entry_id:entry.id,filename:file.filename,size:file.size,sha256:file.sha256,created_at:file.created_at});
-  return save(env,user,entry,'添加原始附件',payload.revision,[query(env,'UPDATE files SET ready=1 WHERE id=? AND owner=? AND ready=0',file.id,user.id)]);
+  const extra=[query(env,'UPDATE files SET ready=1 WHERE id=? AND owner=? AND ready=0',file.id,user.id)];
+  if(payload.reading_review){extra.push(await reviewInsert(env,user,file,payload.reading_review));if(payload.reading_review.simulated&&!entry.data.tags.includes('模拟数据'))entry.data.tags.push('模拟数据');}
+  return save(env,user,entry,payload.reading_review?'保留读数原图与逐格核对':'添加原始附件',payload.revision,extra);
 }
 export async function notebookRoute(env,user,request,path,payload,url) {
   if (path==='/api/notebook/info') {
@@ -172,7 +172,10 @@ export async function notebookRoute(env,user,request,path,payload,url) {
     check(revision,'该版本不存在。',404);
     return json(JSON.parse(revision.snapshot));
   }
-  if (path.startsWith('/api/notebook/attachment/') || path.startsWith('/api/notebook/preview/')) return fileResponse(env,await fileRow(env,user,path.split('/').at(-1)),path.includes('/preview/'));
+  if (path.startsWith('/api/notebook/attachment/') || path.startsWith('/api/notebook/preview/')) {
+    try {return await fileResponse(env,await fileRow(env,user,path.split('/').at(-1)),path.includes('/preview/'));}
+    catch(error){if(error?.status===409)return json({error:error.message},409);throw error;}
+  }
   if (path==='/api/notebook/backup-index') {
     return json({schema:'colorlens-cloud-1',app_version:'0.4.0',created_at:now(),entries:(await rows(env,'SELECT doc FROM entries WHERE owner=? ORDER BY updated_at',user.id)).map(row=>JSON.parse(row.doc))});
   }

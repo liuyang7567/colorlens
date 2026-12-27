@@ -1,4 +1,4 @@
-Mirror / ColorLens · Windows Desktop 3.0.0-preview.1
+Mirror / ColorLens · Windows Desktop 3.0.0-preview.3
 
 --- ColorLens workbench ---
 MIT License
@@ -22,6 +22,37 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--- Reading Photo ---
+镜析 ColorLens · Flow P04 / P05 照片数字转录
+改动署名　Codex（ColorLens Flow 桌面集成），基于镜析 Prism r7。
+保留原署名与许可，原说明全文附后。数据、派生字形和参数按 CC BY 4.0 提供。
+本次将 glyphs.js、digits.js 原文分别置于 reading-photo-glyphs.js、reading-photo-digits.js
+的独立作用域内，加入名称隔离和断言适配。未改权重、特征提取、判别、切格或演示字形。
+新增 reading-photo-core.js 和 reading-photo.js 处理本地图像、选区、逐孔复核与仪器表格映射。
+本版本没有复制原型的图标或训练工具。下文相对路径、测试数据及草稿行为均指 Prism r7。
+Flow 面板仅在内存中保留本次照片、切片、候选和修正。关闭后不留照片草稿，确认后只填入仪器输入。
+要保留原件，请另行保存原图。模拟图片也经过相同识别流程。手写 29 曾误读为 25，请逐格核对。
+
+# 镜析 Prism · 离线数字识别说明
+
+## 数据与授权
+
+E. Alpaydin、C. Kaynak（1998），[Optical Recognition of Handwritten Digits](https://doi.org/10.24432/C50P49)，UCI Machine Learning Repository，[数据集页面](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits)。原始资料适用 [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)。本原型未使用私人或真实实验资料训练。作者及 UCI 不为本原型背书。
+
+改动：解码原始手写位图，裁切归一化为 12 × 12 特征，对训练集做增强，训练两层数字分类器并量化为有符号 8 位参数。另取测试集每个数字的前 7 个字形打包，重排为合成手写表，仅用于演示。派生字形和此处发布的模型参数同样按 CC BY 4.0 提供。继续使用时请保留本说明与改动记录。
+
+## 复现和边界
+
+- 运行无需网络、密钥、Python 或在线模型。识别逻辑见 [digits.js](digits.js)，参数和例字见 [glyphs.js](glyphs.js)。
+- 需要复现训练时，用带 NumPy 的 Python 在原交付目录运行 `python tools/train_prism_digits.py uci.zip 新输出文件.js`。请不要直接写入正在使用的原型。本次完整包的 [训练脚本](../../tools/train_prism_digits.py) 位于根目录 tools。
+- [原数据下载](https://archive.ics.uci.edu/static/public/80/optical+recognition+of+handwritten+digits.zip) · 本次输入 SHA-256：`0D7B054FEA010270E9B3F06411C654C5E59547732AD626381980BAFFE0A23FB0`。
+- 训练组 3,823 个独立字形，量化模型在原数据的独立书写者测试组中识对 1,741 / 1,797 个孤立数字。测试组与演示的字形库有重合；演示不是另一个独立测试集。未用实拍排板表测量识别率。
+- 输入工作副本先旋转和四角校正，再按人工指定的网格切分，逐格区分深色笔迹和浅底，按墨迹间隔分割数字。仪器表还会与本机常见印刷字体生成的数字模板比较。它不是通用文档理解模型。照片内文字、字母、负号、逗号小数、千分位、连笔和反光都可能误读或漏读。
+- **务必逐孔核对。** 低把握提示不是正确率保证。原件、候选值、更正值与跳过标志可先暂存在本机草稿；确认导入才会写入板次来源。显色照片不在此识别为读数。
+
+图标沿用旧原型的 Lucide SVG，许可见 [classic/Lucide-LICENSE.txt](classic/Lucide-LICENSE.txt)。
+
 
 --- Liquid Glass ---
 MIT License

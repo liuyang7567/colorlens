@@ -19,6 +19,12 @@ html[data-workbench-theme] body{font-family:'Segoe UI Variable Text','Segoe UI',
 /* ToastRegion is a zero-height placement anchor. Only its child toasts paint. */
 html[data-workbench-theme] body :is(.topbar,.sidebar,.mobile-nav,dialog,.toast,[role=tooltip],[popover]:not([class~="group/toaster"]),#workbench-nav-label){background-color:var(--frosted);backdrop-filter:var(--glass-blur);box-shadow:var(--glass-edge)}
 html[data-workbench-theme] :is(dialog,.toast,[popover]:not([class~="group/toaster"])){box-shadow:var(--glass-shadow),var(--glass-edge);border:1px solid var(--line)}
+html[data-workbench-theme] body .toast{color:var(--ink);font-weight:600}
+html[data-workbench-theme] body .toast.error{color:var(--error);background-color:color-mix(in srgb,var(--error) 7%,var(--paper));border-color:var(--error)}
+html[data-workbench-theme] .button.danger{background:var(--error-solid,#a43a35);border-color:var(--error-solid,#a43a35);color:var(--on-error,#fff)}
+html[data-workbench-theme] .button.danger:hover:enabled{background:color-mix(in srgb,var(--error-solid,#a43a35) 86%,#000);border-color:color-mix(in srgb,var(--error-solid,#a43a35) 86%,#000)}
+html[data-workbench-theme] :is(.note-timeline .timeline-empty,.note-timeline p,.note-timeline time,.note-side-empty,#note-sample-links p){color:var(--muted)}
+html[data-workbench-theme] .analysis-integrity.simulated{color:var(--warning)}
 html[data-workbench-theme] :is(.mode-switch,.bench-switch,.inspector-tabs,.notebook-filters,.results-tabs,.bench-ai,.ai-search-row,.snapshot-library-controls,.studio-mode){background:var(--crystal);box-shadow:var(--glass-edge)}
 html[data-workbench-theme] :is(.panel,.workspace-tool,.metric,.template-card){border-radius:var(--radius-panel)}
 html[data-workbench-theme] :is(button,a.button,summary,input,select,textarea){transition:box-shadow var(--glass-ease),background-color var(--glass-ease),border-color var(--glass-ease),color var(--glass-ease);accent-color:var(--action)}
@@ -250,3 +256,8 @@ html[data-workbench-theme] #photo-workspace .image-toolbar button[data-lens-ligh
   background-image:radial-gradient(ellipse 52px 34px at var(--lens-x,50%) var(--lens-y,50%),#ffffff90,var(--disc) 55%,transparent);
   border-color:color-mix(in srgb,var(--action) 36%,var(--line));box-shadow:inset 0 1px 1px #fff9;
 }
+
+html[data-workbench-theme] :is(.dialog-description,#export-dialog>p){font-size:12px;line-height:1.65;color:var(--muted)}
+html[data-workbench-theme] :is(.export-file-list span,#note-history-list .note-history-row small){font-size:11px;line-height:1.5;color:var(--muted)}
+html[data-workbench-theme] .export-file-list span{background:var(--st-soft,var(--paper))}
+html[data-workbench-theme=light] body .sidebar .workbench-nav-group>summary,html[data-workbench-theme=light] body .sidebar .flow-recent>summary{color:#173a4b}

@@ -6,9 +6,9 @@ const root=path.join(__dirname,'..');
 const address='colorlens://local/';
 const icon=path.join(root,'assets','icon.ico');
 // Chromium uses this identifier in request headers. Keep it ASCII for the local protocol.
-app.setName('ColorLensFlowP2');
-app.setAppUserModelId('cn.colorlens.desktop.flowpreview2');
-if(!app.commandLine.hasSwitch('user-data-dir'))app.setPath('userData',path.join(app.getPath('appData'),'ColorLensFlowPreview3-P2'));
+app.setName('ColorLensFlowP3');
+app.setAppUserModelId('cn.colorlens.desktop.flowpreview3');
+if(!app.commandLine.hasSwitch('user-data-dir'))app.setPath('userData',path.join(app.getPath('appData'),'ColorLensFlowPreview3-P3'));
 const profile=app.getPath('userData');
 const workspaceDirectory=path.join(profile,'Lab');
 const database=path.join(workspaceDirectory,'workspace.sqlite');
@@ -129,7 +129,7 @@ async function start(){
   configureTransport();installMenu();
   ipcMain.handle('lab:backup',event=>{if(event.sender===main.webContents&&event.senderFrame===main.webContents.mainFrame&&local(event.senderFrame.url))return backup();});
   const {maximized,...bounds}=windowState();
-  main=new BrowserWindow({...bounds,minWidth:900,minHeight:600,show:false,icon,backgroundColor:'#f5f8fa',title:'镜析 ColorLens 3 · Flow 隔离预览 2',webPreferences:{...preferences,preload:path.join(__dirname,'preload.cjs')}});
+  main=new BrowserWindow({...bounds,minWidth:900,minHeight:600,show:false,icon,backgroundColor:'#f5f8fa',title:'镜析 ColorLens 3 · Flow 隔离预览 3',webPreferences:{...preferences,preload:path.join(__dirname,'preload.cjs')}});
   guard(main);
   main.once('ready-to-show',()=>{if(maximized)main.maximize();main.show();});
   main.on('close',event=>{

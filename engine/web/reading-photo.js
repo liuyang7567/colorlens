@@ -113,6 +113,7 @@
     <footer class="rp-foot">
       <p id="rp-status" role="status" aria-live="polite"></p>
       <div class="rp-commit">
+        <label class="rp-check" id="rp-keep-label"><input type="checkbox" id="rp-keep">保留原图与逐格记录</label>
         <label class="rp-check"><input type="checkbox" id="rp-simulated" checked>模拟数据</label>
         <label class="rp-check"><input type="checkbox" id="rp-confirm" disabled><span id="rp-confirm-label">已核对原图、孔位、样本与读数，确认填入当前表格</span></label>
         <button type="button" class="rp-primary" id="rp-apply" disabled>确认填入</button>
@@ -136,6 +137,9 @@
     const listeners = new AbortController();
     const simulated = el('simulated');
     const confirm = el('confirm');
+    let original = null, rotation = 0, saving = false;
+    const keepLabel = el('keep-label');
+    if (keepLabel) keepLabel.hidden = !owner.entry;
     let writing = false, stale = false, source = null, demo = false, points = [], corner = 0, pointer = null;
     let review = null, focusIndex = -1, dirty = false, loading = false;
 
@@ -265,7 +269,7 @@
           const ctx = work.getContext('2d', {willReadFrequently: true});
           ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, work.width, work.height);
           ctx.drawImage(bitmap, 0, 0, work.width, work.height);
-          source = work;
+          source = work; original = file; rotation = 0;
         } finally { bitmap.close(); }
         demo = Boolean(sample);
         if (demo) {
@@ -444,18 +448,43 @@
       status('尚未写入仪器表格。');
       enableSetup(); draw();
     }
-    function apply() {
+    async function apply() {
+      if (saving) return;
       if (!review || confirm.disabled || !confirm.checked || !current()) return;
       try {
         const {csv, count} = core.compose(review, confirm.checked);
         window.ColorLensCsv.parse(csv, review.header);
         const lock = demo || simulated.checked || (review.options.useTemplate && owner.simulated);
         if (!current()) return;
+        let fileId;
+        const keep = Boolean(owner.entry && el('keep')?.checked);
+        if (keep) {
+          let nextRow = 0;
+          const meta = {
+            method: owner.method, column: review.options.column, assay: owner.assay,
+            simulated: lock, hand: review.options.hand, width: source.width, height: source.height,
+            points, rotation, rows: Number(el('rows').value), cols: Number(el('cols').value),
+            items: review.entries.map(item => ({
+              well: item.well, flag: item.flag, candidate: item.v, value: item.value.trim(),
+              reviewed: item.reviewed, skip: item.skip, previous: item.original,
+              row: item.skip ? null : review.options.useTemplate ? item.index + 1 : ++nextRow,
+              sample: review.options.column === 'sample_id' && !item.skip ? item.value.trim() : item.fields?.sample_id
+            }))
+          };
+          saving = dialog.inert = true;
+          status('正在保存原图和逐格核对记录…');
+          try {
+            fileId = await window.ColorLensNotebook.retainReading(owner.entry, original, meta, csv, current);
+          } finally { saving = dialog.inert = false; }
+        }
         writing = true;
-        try { writeInput(owner, csv, lock); } finally { writing = false; }
+        try {
+          writeInput(owner, csv, lock);
+          window.ColorLensReadingHistory?.record(owner, csv, lock, fileId);
+        } finally { writing = false; }
         close();
         owner.field.focus();
-        toast('已填入 ' + count + ' 格' + (lock ? '模拟' : '') + '数字。请核对其余输入与参数后再计算。');
+        toast('已填入 ' + count + ' 格' + (lock ? '模拟' : '') + '数字，当前仍是未归档草稿。请核对其余输入与参数，再继续整理并保存。');
       } catch (e) { error(e); }
     }
 
@@ -500,17 +529,19 @@
       const rotated = digits.canvas(source.height, source.width);
       const ctx = rotated.getContext('2d', {willReadFrequently: true});
       ctx.translate(rotated.width, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(source, 0, 0);
-      source = rotated;
+      source = rotated; rotation = (rotation + 1) % 4;
       reset();
     };
     el('reset').onclick = reset;
     el('plain').oninput = draw;
-    el('list').onfocusin = el('list').onclick = event => {
+    const followCell = event => {
       const cell = event.target.closest('[data-index]');
       if (!cell || stale) return;
       focusIndex = Number(cell.dataset.index);
       draw();
     };
+    el('list').onclick = followCell;
+    el('list').addEventListener?.('focusin', followCell, {signal: listeners.signal});
     el('owner').textContent = (owner.entry ? owner.entry.data.title + ' · ' + owner.entry.id.slice(0, 8) : '独立分析') +
       ' / ' + owner.method + ' / ' + $('assay-select').selectedOptions[0].textContent;
     el('map').options[0].disabled = !owner.text.trim();
@@ -527,14 +558,15 @@
     el('hand-demo').onclick = () => load(null, 'hand');
     el('scan').onclick = scan;
     el('back').onclick = back;
-    el('cancel').onclick = close;
-    dialog.oncancel = event => { event.preventDefault(); close(); };
+    el('cancel').onclick = () => { if (!saving) close(); };
+    if (el('keep')) el('keep').oninput = () => { confirm.checked = false; summary(); };
+    dialog.oncancel = event => { event.preventDefault(); if (!saving) close(); };
     dialog.onclose = () => { if (active === dialog) close(); };
     el('apply').onclick = apply;
     simulated.oninput = () => { confirm.checked = false; summary(); };
     confirm.oninput = summary;
     mapSettings();
-    status('照片、切片和更正仅本次可用。请另存原件。确认后只更新表格，不自动计算或保存。');
+    status(owner.entry ? '勾选保留后，填表时会把原图和核对记录保存到当前实验。计算和归档仍需另行确认。' : '独立分析只填表，原图请另存。如需保留核对记录，请从实验打开。');
     document.body.append(dialog);
     dialog.showModal();
     active = dialog;

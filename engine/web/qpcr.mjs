@@ -1,3 +1,4 @@
+import {parseCsv as readInstrumentTable} from '../src/instrument-input.mjs';
 import {qpcrMethods} from '../src/qpcr.mjs';
 import {renderQpcrChart} from './qpcr-chart.mjs';
 
@@ -61,7 +62,8 @@ export function mountQpcr(){
   inputTools.append(inputHeading,element('demo'),multiDemo,element('clear'));
   element('quick').before(inputTools);
   element('result').after(element('save'));
-  function invalidate(){state.instrumentResult=null;element('save').hidden=true;element('result').replaceChildren();element('status').textContent='输入已更改，请重新计算；已保存的快照不会改动。';}
+  let generation=0;
+  function invalidate(){++generation;state.instrumentResult=null;element('save').hidden=true;element('result').replaceChildren();element('status').textContent='输入已更改，请重新计算；已保存的快照不会改动。';}
   function sync(){
     currentMethod=element('method').value;
     element('save').hidden=state.instrumentResult?.measurement!=='qpcr';
@@ -114,7 +116,11 @@ export function mountQpcr(){
     }catch(error){element('status').textContent=error.message;}finally{setBusy(false);}
   }
   function loadCsv(raw,name,simulated){
-    const columns=raw.split(/\r?\n/)[0].replace(/^\uFEFF/,'').split(/[,\t]/).map(value=>value.trim().replace(/^"|"$/g,''));element('entrymode').value='batch';element('csv').value=raw;element('input-type').value=columns.includes('ct_target')?'ct':columns.includes('gene')&&columns.includes('ct')?'multi_ct':'dct';
+    const columns=Object.keys(readInstrumentTable(raw,[])[0]);
+    const types=[columns.includes('ct_target')&&'ct',columns.includes('gene')&&columns.includes('ct')&&'multi_ct',columns.includes('delta_ct')&&'dct'].filter(Boolean);
+    if(types.length!==1)throw Error('需要明确的一种 qPCR 读数列，请检查表头。');
+    if((types[0]==='dct'&&element('method').value==='pfaffl')||(types[0]!=='ct'&&element('method').value==='standard'))throw Error('表格列与当前方法不匹配，请先核对方法。');
+    element('entrymode').value='batch';element('csv').value=raw;element('input-type').value=types[0];
     activeInputType=element('input-type').value;element('quick-samples').value='';element('quick-controls').value='';
     filename=name;simulatedLocked=Boolean(simulated);element('simulated').checked=Boolean(simulated);element('filename').textContent=name;element('assumptions').checked=false;invalidate();sync();element('status').textContent='数据已载入；请检查方法、内参、对照组与重复类型，再确认并计算。';
   }
@@ -155,7 +161,17 @@ export function mountQpcr(){
     const file=element('file').files[0];element('file').value='';
     if(file)await window.ColorLensCloud.previewValues(file,'qPCR',loadCsv);
   };
-  element('demo').onclick=async()=>{try{const demo=await api('/api/instrument/demo',{assay_id:'qpcr'});element('method').value=demo.method;element('input-type').value=demo.input_type;activeInputType=demo.input_type;element('target-gene').value='IL6';element('reference-gene').value='GAPDH';element('control-group').value='对照组';element('treated-group').value='处理组';element('calibration').value='group';element('replicate-kind').value='biological';element('quick-controls').value='6\n6';element('quick-samples').value='4\n4';element('csv').value=demo.csv;filename=demo.filename;element('filename').textContent=filename;simulatedLocked=true;element('simulated').checked=true;element('assumptions').checked=false;invalidate();sync();element('status').textContent='已载入模拟数据：对照 ΔCt=6、处理 ΔCt=4，预期 ΔΔCt=-2、表达倍数=4。确认方法前提后计算。';}catch(error){element('status').textContent=error.message;}};
+  element('demo').onclick=async()=>{
+    if(state.busy)return;
+    const token=++generation,route=location.hash;
+    const live=()=>token===generation&&location.hash===route&&state.assayId==='qpcr'&&state.path==='instrument'&&!state.busy;
+    try{
+      const demo=await api('/api/instrument/demo',{assay_id:'qpcr'});
+      if(!live()||document.querySelector('#reading-photo-dialog[open]'))return;
+      element('method').value=demo.method;element('input-type').value=demo.input_type;activeInputType=demo.input_type;element('target-gene').value='IL6';element('reference-gene').value='GAPDH';element('control-group').value='对照组';element('treated-group').value='处理组';element('calibration').value='group';element('replicate-kind').value='biological';element('quick-controls').value='6\n6';element('quick-samples').value='4\n4';element('csv').value=demo.csv;filename=demo.filename;element('filename').textContent=filename;simulatedLocked=true;element('simulated').checked=true;element('assumptions').checked=false;invalidate();sync();element('status').textContent='已载入模拟数据：对照 ΔCt=6、处理 ΔCt=4，预期 ΔΔCt=-2、表达倍数=4。确认方法前提后计算。';
+    }catch(error){if(live())element('status').textContent=error.message;}
+  };
+  window.addEventListener('hashchange',()=>{++generation});
   element('clear').onclick=async()=>{
     const route=location.hash;
     if(await window.ColorLensNotebook.confirmAction('清空 qPCR 输入','清空本页输入后可以开始一份新数据。已保存的结果仍可在分析快照中查看。')

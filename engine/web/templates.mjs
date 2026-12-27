@@ -53,7 +53,9 @@ export function mountTemplates(){
     element('template-title').focus({preventScroll:true});
   }
   async function createFrom(record){
-    if(busy)return;busy=true;try{await window.ColorLensNotebook.flush();const entry=await request('/api/notebook/create',{data:{template_ref:{id:record.id,revision:record.revision}}});await window.ColorLensNotebook.openEntry(entry.id);}finally{busy=false;}
+    if(busy)return;
+    if(window.ColorLensBridge)return window.ColorLensBridge.newFromTemplate(record);
+    busy=true;try{await window.ColorLensNotebook.flush();const entry=await request('/api/notebook/create',{data:{template_ref:{id:record.id,revision:record.revision}}});await window.ColorLensNotebook.openEntry(entry.id);}finally{busy=false;}
   }
   function renderCatalog(){
     if(!catalog)return;

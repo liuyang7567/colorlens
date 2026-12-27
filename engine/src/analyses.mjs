@@ -1,3 +1,4 @@
+import {readingReference} from './reading-reviews.mjs';
 import referenceAssays from './assays.json' with {type:'json'};
 import {check,text,uid,now,sha,query,first,rows,json,unbase64} from './common.mjs';
 import {validRegion} from './roi-geometry.mjs';
@@ -108,7 +109,8 @@ export async function analysisRoute(env,user,path,payload) {
   if(computedResult&&(payload.assay_id==='qpcr'||payload.quantification==='elisa'))check(new TextEncoder().encode(JSON.stringify({result:computedResult,input:payload})).length<440000,'定量输入与结果快照过大，请分批分析后保存。');
   const saveId=path==='/api/analysis/photo'?payload.save_id:undefined;
   if(saveId!==undefined)check(typeof saveId==='string'&&/^[a-f0-9]{32}$/.test(saveId)&&payload.entry_id,'快照保存编号无效。');
-  let entry=payload.entry_id?await detail(env,user,payload.entry_id):await create(env,user,{title:payload.experiment?.name||'仪器分析',tags:payload.simulated?['模拟数据']:[]});
+  if(payload.reading_review_id)check(typeof payload.reading_review_id==='string'&&/^[a-f0-9]{32}$/.test(payload.reading_review_id)&&payload.entry_id,'请指定读数和实验来源。',409);
+  let entry=payload.entry_id?await detail(env,user,payload.entry_id):await create(env,user,{title:payload.experiment?.name||'仪器分析',date:payload.experiment?.date,tags:payload.simulated?['模拟数据']:[]});
   const requestHash=saveId?await sha(JSON.stringify(payload)):null;
   const acknowledge=(id,simulated)=>json({id,entry_id:entry.id,path:'本机实验库 / '+entry.id,download_url:'/api/download/'+id,simulated});
   if(saveId&&await first(env,'SELECT id FROM analyses WHERE id=? AND owner=?',saveId,user.id)){
@@ -169,6 +171,10 @@ export async function analysisRoute(env,user,path,payload) {
   }
   const id=saveId||uid();
   const record={id,analysis_type:result.analysis_type,result,instrument_input:result.analysis_type==='instrument'?input:undefined,photo_input:result.analysis_type==='photo'?input:undefined,original_attachment_id:original?.id||null,annotated_attachment_id:annotated?.id||null,...reference ? {reference_attachment_id:reference.id} : {},experiment,mode:payload.mode==='research'?'research':'teaching',created_at:now()};
+  if(payload.reading_review_id){
+    check(record.analysis_type==='instrument'&&payload.entry_id===entry.id,'请从原实验核对读数来源。',409);
+    record.reading_review_id=await readingReference(env,user,entry.id,payload.reading_review_id,input,result);
+  }
   if(requestHash)record.request_hash=requestHash;
   if(annotated&&snapshotThumbnail(payload.thumbnail)){
     record.thumbnail=payload.thumbnail;
@@ -177,7 +183,7 @@ export async function analysisRoute(env,user,path,payload) {
   const serialized=JSON.stringify(record);
   check(new TextEncoder().encode(serialized).length<=450000,'分析快照过大，请分批整理仪器数据。');
   entry.analyses.push({entry_id:entry.id,record_id:id,created_at:record.created_at});
-  if (result.simulated && !entry.data.tags.includes('模拟数据') && entry.data.tags.length<12) entry.data.tags.push('模拟数据');
+  if (result.simulated && !entry.data.tags.includes('模拟数据')) entry.data.tags.push('模拟数据');
   await save(env,user,entry,'保存分析快照',previous,[query(env,'INSERT INTO analyses VALUES(?,?,?,?,?,?)',id,user.id,entry.id,serialized,await sha(serialized),record.created_at)]);
   return acknowledge(id,result.simulated);
 }

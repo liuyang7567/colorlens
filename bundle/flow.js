@@ -28,6 +28,7 @@
   function lookupEntry(id){return index.entries.find(e=>e.id===id)}
   function preferredProject(){
     const e=lookupEntry(currentEntry()),last=store.get('flow-project');
+    if(view()==='notebook'&&!currentEntry()&&window.ColorLensBridge)return window.ColorLensBridge.scope();
     if(e)return e.projects.includes(last)?last:e.projects.length===1?e.projects[0]:'';
     if(currentEntry())return '';
     return index.projects.some(p=>p.id===last)?last:'';
@@ -89,7 +90,7 @@
     const p=pwb?project().detail()?.project:index.projects.find(p=>p.id===preferredProject());
     const note=book().getEntry();
     const title=note?.id===id&&id?note.data.title:item?.title;
-    const label=p?.title||(id&&item?.projects.length>1?'多个课题':id?'独立实验':'选择课题');
+    const label=p?.title||(!id&&preferredProject()==='-'?'独立实验':id&&item?.projects.length>1?'多个课题':id?'独立实验':'选择课题');
     const caption=id?(title||'核对实验中')+' · '+short(id):'选择实验';
     $('flow-project').textContent=label;
     $('flow-entry').textContent=caption;
@@ -203,6 +204,7 @@
     if(!ready)return;
     const token=++seq,id=currentEntry(),editor=id&&view()==='notebook';
     heading();
+    if(!editor||$('studio-notes')?.dataset.entryId!==id)$('studio-notes').hidden=true;
     if(editor){
       recents=[id,...recents.filter(key=>key!==id)].slice(0,8);
       store.set('flow-history',JSON.stringify(recents));
@@ -212,7 +214,8 @@
       const [next,links]=await Promise.all([api('/api/flow/index'),editor?api('/api/flow/links?entry='+id):null]);
       if(seq!==token||id!==currentEntry())return;
       index=next;heading();recent();
-      if(links&&view()==='notebook'&&links.entry.id===id)renderLinks(links);
+      if(links&&view()==='notebook'&&links.entry.id===id){renderLinks(links);$('studio-notes').dataset.entryId=id}
+      window.ColorLensBridge?.sync({index,links,recents});
     }catch(e){if(seq===token){if(editor)$('flow-record').replaceChildren(action('重新读取实验关联',sync));message(e)}}
   }
   function mount(){
@@ -262,6 +265,6 @@
     ready=true;
     sync();
   }
-  window.ColorLensFlow={navigate,choose,openEntry:(...args)=>run(()=>openEntry(...args)),setTab,projectChanged,preferredProject,sync};
+  window.ColorLensFlow={navigate,choose,heading,openEntry:(...args)=>run(()=>openEntry(...args)),setTab,projectChanged,preferredProject,sync};
   document.addEventListener('DOMContentLoaded',mount);
 })();

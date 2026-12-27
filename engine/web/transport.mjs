@@ -12,7 +12,7 @@ export async function request(path,payload,options={}) {
   if (!response.ok) {const error=new Error(content.error||'请求未完成。');error.status=response.status;error.detail=content;throw error;}
   return content;
 }
-export async function uploadFile(entry,filename,bytes,onProgress) {
+export async function uploadFile(entry,filename,bytes,onProgress,review) {
   const ticket=await request('/api/files/begin',{id:entry.id,revision:entry.revision,filename,size:bytes.length,sha256:await sha(bytes)});
   try {
     onProgress?.(0,bytes.length,ticket.id);
@@ -21,7 +21,7 @@ export async function uploadFile(entry,filename,bytes,onProgress) {
       await request('/api/files/chunk',{upload_id:ticket.id,position,data:base64(bytes.subarray(position*786432,end))});
       onProgress?.(end,bytes.length,ticket.id);
     }
-    const result=await request('/api/files/finish',{upload_id:ticket.id,revision:entry.revision});
+    const result=await request('/api/files/finish',{upload_id:ticket.id,revision:entry.revision,reading_review:review});
     return {entry:result,file:result.attachments.find(item=>item.id===ticket.id)};
   } catch(error) {await request('/api/files/cancel',{upload_id:ticket.id}).catch(()=>{});throw error;}
 }

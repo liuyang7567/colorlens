@@ -10,3 +10,5 @@ tests/windows/flow-*/
 *.log
 *.tgz
 verify-vnext*.json
+evidence/
+release-flow-p3/

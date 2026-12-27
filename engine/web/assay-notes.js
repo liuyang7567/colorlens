@@ -222,6 +222,9 @@
         session=null;
         body.replaceChildren();actions.replaceChildren();
       }catch(error){
+        if(s.inNotebook&&(document.documentElement.dataset.workspaceView!=='notebook'||notebook().getEntry()?.id!==s.entryId)){
+          session=null;notify(error);return;
+        }
         dialog.showModal();
         throw error;
       }finally{s.handoff=false}

@@ -35,12 +35,12 @@
 
 .plate-review-notice #plate-review-state[data-error="true"],
 #plate-well-error:not(:empty) {
-  color: var(--danger, #984327);
+  color: var(--error, #963f3b);
 }
 
 .plate-review-toolbar {
   display: grid;
-  grid-template-columns: minmax(190px, 1.2fr) minmax(190px, 1fr) auto auto auto;
+  grid-template-columns: minmax(220px, 1.8fr) minmax(180px, 1fr) auto auto auto;
   align-items: end;
   gap: 9px;
   margin-bottom: 12px;
@@ -450,7 +450,7 @@
 
 .plate-well[data-status="rejected"]::after {
   content: "×";
-  color: var(--danger, #984327);
+  color: var(--error, #963f3b);
 }
 
 .plate-well[aria-pressed="true"] {

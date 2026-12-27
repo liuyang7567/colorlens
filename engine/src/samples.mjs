@@ -1,4 +1,4 @@
-import {check,text,uid,now,first,rows,query,json} from './common.mjs';
+import {AppError,check,text,uid,now,first,rows,query,json,sha} from './common.mjs';
 import {maximumQuantity as maximum,identifier,quantity,amount,code,scope,storedScope,scopeGuard,current} from './lab.mjs';
 import {detail} from './notebook.mjs';
 
@@ -21,6 +21,15 @@ function eventStatement(env,user,sample,kind,delta,reason,relatedId=null,previou
   return query(env,'INSERT INTO sample_events VALUES(?,?,?,?,?,?,?,?,?,?,?)',uid(),sample.id,user.id,user.display_name||user.username,sample.revision,kind,delta,sample.quantity,JSON.stringify(data),reason,now());
 }
 function insertStatement(env,sample){return query(env,'INSERT INTO lab_samples VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',sample.id,sample.scope,sample.creator,sample.code,sample.unit,sample.quantity,sample.metadata,sample.parent_id,sample.box_id,sample.slot,sample.revision,sample.status,sample.created_at,sample.updated_at);}
+async function registration(env,access,input){
+  check(units.includes(input.unit),'样本单位无效。');
+  const placed=await placement(env,access,input.box_id,input.slot);
+  return {code:code(input.code),unit:input.unit,quantity:quantity(input.quantity,input.unit),
+    metadata:JSON.stringify(metadata(input)),...placed};
+}
+function newSample(user,access,fields,created=now()){
+  return {id:uid(),scope:access.key,creator:user.id,...fields,parent_id:null,revision:1,status:'active',created_at:created,updated_at:created};
+}
 function updateStatements(env,sample,previous){return [query(env,'UPDATE lab_samples SET quantity=?,metadata=?,box_id=?,slot=?,revision=?,status=?,updated_at=? WHERE id=? AND scope=? AND revision=?',sample.quantity,sample.metadata,sample.box_id,sample.slot,sample.revision,sample.status,sample.updated_at,sample.id,sample.scope,previous.revision),...guard(env)];}
 async function view(env,user,id){
   const {sample,access}=await sampleRow(env,user,id),parent=sample.parent_id?await first(env,'SELECT id,code FROM lab_samples WHERE id=? AND scope=?',sample.parent_id,access.key):null;
@@ -71,11 +80,79 @@ async function moveBatch(env,user,input,commit){
   await env.DB.batch(statements);
   return json({moves,batch});
 }
+const entryFields=`id,revision,json_extract(doc,'$.data.title') AS title,json_extract(doc,'$.data.date') AS date`;
+const activeEntry="owner=? AND COALESCE(json_extract(doc,'$.deleted'),0)=0";
+async function batchEntry(env,user,input){
+  if(input.entry_id==null&&input.entry_revision==null)return null;
+  const id=identifier(input.entry_id);
+  const entry=await first(env,`SELECT ${entryFields} FROM entries WHERE ${activeEntry} AND id=?`,user.id,id);
+  check(entry&&entry.revision===input.entry_revision,'所选实验已更新或不可用，请刷新实验列表并重新选择。',409);
+  return entry;
+}
+
+// The preview describes only persisted fields. Allocate IDs at commit and let
+// the existing unique constraints protect retries as well as late conflicts.
+async function createBatch(env,user,input,commit){
+  const access=await scope(env,user,input.team_id,true);
+  check(!access.team,'批量建档仅用于本机个人台账。',403);
+  check(Array.isArray(input.samples)&&input.samples.length>=1&&input.samples.length<=48,'每批可登记 1 到 48 管。');
+  const entry=await batchEntry(env,user,input);
+  const codes=new Set(),slots=new Set(),plan=[];
+  for(const [index,item] of input.samples.entries()){
+    try{
+      check(item&&typeof item==='object'&&!Array.isArray(item),'请填写样本资料。');
+      check(item.team_id==null&&item.entry_id==null&&item.entry_revision==null,'请在本批统一选择个人实验。');
+      const fields=await registration(env,access,item);
+      check(!codes.has(fields.code),'本批编号 '+fields.code+' 重复。',409);
+      codes.add(fields.code);
+      check(!await first(env,'SELECT 1 FROM lab_samples WHERE scope=? AND code=?',access.key,fields.code),
+        '编号 '+fields.code+' 已登记，请核对现有样本。',409);
+      if(fields.box_id){
+        const key=fields.box_id+'/'+fields.slot;
+        check(!slots.has(key),'本批重复使用同一盒位 '+fields.slot+'。',409);
+        slots.add(key);
+        check(!await first(env,'SELECT 1 FROM lab_samples WHERE box_id=? AND slot=?',fields.box_id,fields.slot),
+          '盒位 '+fields.slot+' 已被占用。',409);
+      }
+      plan.push(fields);
+    }catch(error){
+      if(error instanceof AppError)throw new AppError(error.status,`第 ${index+1} 管 · ${error.message}`);
+      throw error;
+    }
+  }
+  const key=await sha(JSON.stringify({scope:access.key,entry,plan}));
+  if(!commit){
+    const samples=plan.map(({metadata,quantity,...fields})=>({...fields,...JSON.parse(metadata),quantity:amount(quantity)}));
+    return json({entry,samples,key});
+  }
+  check(input.key===key,'建档清单或关联实验已变化，请重新预览。',409);
+  const statements=[...scopeGuard(env,user,access)];
+  if(entry)statements.push(
+    query(env,`INSERT INTO mutation_guard SELECT EXISTS(SELECT 1 FROM entries WHERE ${activeEntry} AND id=? AND revision=?)`,
+      user.id,entry.id,entry.revision),query(env,'DELETE FROM mutation_guard'));
+  const batch=uid().slice(0,10),created=now();
+  const samples=plan.map(fields=>newSample(user,access,fields,created));
+  for(const sample of samples){
+    statements.push(insertStatement(env,sample),eventStatement(env,user,sample,'create',sample.quantity,'批量建档 '+batch+' · 首次登记'));
+    if(entry)statements.push(query(env,'INSERT INTO sample_links VALUES(?,?,?,?,?)',sample.id,user.id,entry.id,1,created));
+  }
+  try{await env.DB.batch(statements);}
+  catch(error){
+    if(!error.message?.includes('SAMPLE_LIMIT'))throw error;
+    throw new AppError(409,'样本或实验关联数量已达上限，本批未登记。');
+  }
+  return json({entry,batch,samples:samples.map(summary)});
+}
 export async function samplesRoute(env,user,path,payload){
   const input=payload??{};
   if(path==='/api/samples')return json({units,kinds,workspaces:[{team_id:null,name:'我的私有样本',role:'owner'},...(await rows(env,`SELECT teams.id AS team_id,teams.name,team_members.role FROM teams JOIN team_members ON team_id=teams.id
     JOIN users founder ON founder.id=teams.owner WHERE user_id=? AND founder.disabled=0 ORDER BY teams.created_at DESC`,user.id))]});
   if(path==='/api/samples/move-preview'||path==='/api/samples/move-batch')return moveBatch(env,user,input,path.endsWith('/move-batch'));
+  if(path==='/api/samples/entry-options'){
+    await scope(env,user,input.team_id);
+    return json({entries:await rows(env,`SELECT ${entryFields} FROM entries WHERE ${activeEntry} ORDER BY updated_at DESC,id`,user.id)});
+  }
+  if(path==='/api/samples/create-preview'||path==='/api/samples/create-batch')return createBatch(env,user,input,path.endsWith('/create-batch'));
   if(path==='/api/samples/list'){
     const access=await scope(env,user,input.team_id),search=text(input.q??'',200,'搜索词').trim(),status=input.status??'active';check(['active','archived','all'].includes(status),'筛选状态无效。');
     const samples=await rows(env,`SELECT id,code,unit,quantity,parent_id,box_id,slot,revision,status,json_extract(metadata,'$.name') AS name,json_extract(metadata,'$.kind') AS kind FROM lab_samples
@@ -93,8 +170,8 @@ export async function samplesRoute(env,user,path,payload){
     await env.DB.batch([...scopeGuard(env,user,access),query(env,'INSERT INTO sample_boxes VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,access.key,user.id,freezer,rack,name,text(input.storage_condition??'',60,'声明保存条件'),input.rows,input.columns,JSON.stringify([freezer,rack,name].map(value=>value.toUpperCase())),now())]);return json({id});
   }
   if(path==='/api/samples/create'){
-    const access=await scope(env,user,input.team_id,true);check(!access.team||input.consent===true,'请确认向整个团队登记样本；私人实验不会随之公开。');check(units.includes(input.unit),'样本单位无效。');
-    const placed=await placement(env,access,input.box_id,input.slot),created=now(),sample={id:uid(),scope:access.key,creator:user.id,code:code(input.code),unit:input.unit,quantity:quantity(input.quantity,input.unit),metadata:JSON.stringify(metadata(input)),parent_id:null,...placed,revision:1,status:'active',created_at:created,updated_at:created};
+    const access=await scope(env,user,input.team_id,true);check(!access.team||input.consent===true,'请确认向整个团队登记样本；私人实验不会随之公开。');
+    const sample=newSample(user,access,await registration(env,access,input));
     await env.DB.batch([...scopeGuard(env,user,access),insertStatement(env,sample),eventStatement(env,user,sample,'create',sample.quantity,'首次登记；数量为用户申报值。')]);return json(await view(env,user,sample.id));
   }
   if(path==='/api/samples/detail'||path==='/api/samples/archive'){const result=await view(env,user,input.id);return json(path.endsWith('/archive')?{schema:'colorlens-sample-1',exported_at:now(),notice:'单样本现状与流水，包含当前用户自己的实验关联；不是全空间备份，不包含原实验或附件。',sample:result}:result);}

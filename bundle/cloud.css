@@ -15,7 +15,7 @@
 .project-workbench-header{align-items:flex-start;margin-bottom:18px}
 .project-workbench-header-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .project-workbench-header h1{margin:.25rem 0 .4rem}
-.project-workbench-header p{margin:0;color:var(--ink-muted,#607078)}
+.project-workbench-header p{margin:0;color:var(--muted,#607078)}
 .project-workbench-notice{padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent,#3f7659) 28%,transparent);border-radius:12px;background:color-mix(in srgb,var(--accent,#3f7659) 8%,transparent);margin-bottom:18px}
 .project-workbench-toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:18px}
 .project-workbench-toolbar label{min-width:280px;flex:1}
@@ -27,17 +27,17 @@
 .project-workbench-form label,.project-workbench-toolbar label{display:grid;gap:6px}
 .project-workbench-form textarea{resize:vertical}
 .project-workbench-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.project-workbench-actions [role=status]{color:var(--ink-muted,#607078);font-size:.9rem}
-.project-workbench-help{color:var(--ink-muted,#607078);margin-top:0}
+.project-workbench-actions [role=status]{color:var(--muted,#607078);font-size:.9rem}
+.project-workbench-help{color:var(--muted,#607078);margin-top:0}
 .project-workbench-link-row{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px}
 .project-workbench-list{display:grid;gap:8px;max-height:360px;overflow:auto}
 .project-workbench-list-item{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line,#dfe5e8);border-radius:10px;background:color-mix(in srgb,var(--panel,#fff) 88%,var(--accent,#3f7659) 12%)}
 .project-workbench-list-item strong,.project-workbench-list-item small{display:block;overflow-wrap:anywhere}
-.project-workbench-list-item small{color:var(--ink-muted,#607078);margin-top:3px}
+.project-workbench-list-item small{color:var(--muted,#607078);margin-top:3px}
 .project-workbench-list-item button{white-space:nowrap}
 .project-workbench-history{margin-top:16px;border-top:1px solid var(--line,#dfe5e8);padding-top:12px}
 .project-workbench-history ol{padding-left:22px;margin-bottom:0;max-height:220px;overflow:auto}
-.project-workbench-history li{margin:.35rem 0;color:var(--ink-muted,#607078)}
+.project-workbench-history li{margin:.35rem 0;color:var(--muted,#607078)}
 .project-workbench-checklist{display:grid;gap:6px;max-height:210px;overflow:auto;border:1px solid var(--line,#dfe5e8);border-radius:10px;padding:8px}
 .project-workbench-checklist label{display:flex;gap:8px;align-items:flex-start;padding:6px;border-radius:7px}
 .project-workbench-checklist label:hover{background:color-mix(in srgb,var(--accent,#3f7659) 8%,transparent)}

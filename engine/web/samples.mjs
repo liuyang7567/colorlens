@@ -1,5 +1,6 @@
 import {request,saveBlob} from './transport.mjs';
 import {confirmWorkspaceAction,startListLoad,workspaceAction} from './pages.mjs';
+import {openSampleBatch} from './sample-batch.mjs';
 
 const validId=value=>typeof value==='string'&&/^[a-f0-9]{32}$/.test(value);
 
@@ -73,7 +74,7 @@ export function createSampleTrace(read,notebook) {
 }
 
 const element=id=>document.getElementById(id);
-const roleNames={owner:'负责人 / 私有所有者',editor:'编辑者',reviewer:'评阅者（样本只读）',viewer:'只读成员'};
+const roleNames={owner:'本机用户',editor:'编辑者',reviewer:'评阅者（样本只读）',viewer:'只读成员'};
 const actionNames={create:'登记',edit:'资料修订',consume:'领用',add:'补入',correct:'盘点校正',move:'移库',aliquot:'分装转出',retire:'耗尽归档',restore:'恢复'};
 function node(tag,text,className){const result=document.createElement(tag);if(text!==undefined)result.textContent=text;if(className)result.className=className;return result;}
 function option(value,label){const result=node('option',label);result.value=value;return result;}
@@ -214,7 +215,31 @@ export function mountSamples(){
   const run=workspaceAction(page,showError);
   const bulk=button('批量移位',batchDialog);
   bulk.id='sample-batch';bulk.hidden=true;element('sample-box-new').after(bulk);
-  let moving=false;
+  const bulkCreate=button('批量建档',batchCreateDialog);
+  bulkCreate.id='sample-batch-new';bulkCreate.hidden=true;element('sample-box-new').after(bulkCreate);
+  let moving=false,creating=false;
+  async function batchCreateDialog(event){
+    if(moving||creating||page.inert||page.hidden||workspace!=='private'||!canWrite()||!listing||!settings)return;
+    if(!await mayReplace(event.currentTarget)||page.hidden||page.inert)return;
+    if(dirty)resetDetails();
+    const token=viewSerial,selected=listing;
+    const source=context&&context.revision&&notebook.getEntry()?.id===context.id?context:undefined;
+    creating=true;
+    let saved;
+    try {
+      saved=await openSampleBatch({settings,boxes:selected.boxes,source,
+        isCurrent:()=>isCurrent(token)&&selected===listing,
+        confirm:(title,description,invoker)=>confirmWorkspaceAction(page,title,description,invoker)});
+    } catch(error) {showError(error);}
+    finally {creating=false;}
+    if(!saved||!isCurrent(token)||selected!==listing)return;
+    dirty=false;
+    await run(async()=>{
+      if(!await refreshList(undefined,token))return;
+      refreshNotePanel();
+      status(`已登记 ${saved.samples.length} 管 · 批次 ${saved.batch}`+(saved.entry?' · 已关联实验“'+saved.entry.title+'”。':'。'));
+    });
+  }
   function batchDialog(){
     if(moving||page.inert||page.hidden||workspace!=='private'||!canWrite())return;
     if(dirty){showError(Error('请先保存当前样本的修改，再安排批量移位。'));return;}
@@ -320,7 +345,7 @@ export function mountSamples(){
     } finally {
       finishLoading();
     }
-    bulk.hidden=workspace!=='private'||!canWrite();
+    bulk.hidden=bulkCreate.hidden=workspace!=='private'||!canWrite();
     element('sample-scope-label').textContent=listing.workspace+' · '+roleNames[listing.role]+(workspace==='private'?' · 只有自己可见':' · 此空间的样本/盒位对整个团队可见');element('sample-new').hidden=element('sample-box-new').hidden=!canWrite();
     target.replaceChildren();
     for(const sample of listing.samples){
@@ -600,7 +625,7 @@ export function mountSamples(){
       await notebook.flush();
       const entry=notebook.getEntry();
       if(viewSerial!==token||!id||entry?.id!==id||entry.deleted)return;
-      context={id:entry.id,title:entry.data.title};
+      context={id:entry.id,title:entry.data.title,revision:entry.revision};
       element('sample-context').hidden=false;
       element('sample-context').textContent=`正在关联实验“${context.title}”。选择样本后，在“关联实验”中确认。`;
       await notebook.openPage('samples');

@@ -46,10 +46,32 @@ function cleanIndividual(input={}){
   };
 }
 
+function calendarDay(day){
+  if(!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(day))return false;
+  const parsed=new Date(day+'T00:00:00.000Z');
+  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===day;
+}
 function eventTime(value,label){
   if(value===undefined||value===null||value==='')return '';
   const result=text(value,40,label,true).trim();
-  check(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(result)&&Number.isFinite(Date.parse(result)),`${label}无效。`);
+  const match=/^((?!0000)\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(result);
+  check(match&&calendarDay(match[1]),`${label}无效。`);
+  if(match[2]===undefined)return result;
+  const hour=Number(match[2]),minute=Number(match[3]),second=Number(match[4]??0),millis=Number((match[5]??'').padEnd(3,'0')||0);
+  check(hour<=23&&minute<=59&&second<=59,label+'无效。');
+  const zone=match[6];
+  if(zone){
+    if(zone!=='Z'){
+      const [offsetHour,offsetMinute]=zone.slice(1).split(':').map(Number);
+      check(offsetHour<=14&&offsetMinute<=59&&(offsetHour<14||offsetMinute===0),label+'时区偏移无效。');
+    }
+    check(Number.isFinite(Date.parse(result)),label+'无效。');
+    return result;
+  }
+  const [year,month,day]=match[1].split('-').map(Number);
+  const local=new Date(year,month-1,day,hour,minute,second,millis);
+  check(Number.isFinite(local.getTime())&&local.getFullYear()===year&&local.getMonth()===month-1&&local.getDate()===day&&
+    local.getHours()===hour&&local.getMinutes()===minute&&local.getSeconds()===second&&local.getMilliseconds()===millis,label+'不是本机有效时间。');
   return result;
 }
 
@@ -264,6 +286,20 @@ async function saveEvent(env,user,input){
   return json({project:projectView(project),event:eventView(event),detail:await projectDetail(env,user,project.id)});
 }
 
+async function eventVersion(env,user,input){
+  const event=await eventRow(env,user,input.id);
+  check(event.project_id===identifier(input.project_id),'事件不属于当前课题。',409);
+  await projectRow(env,user,event.project_id);
+  check(Number.isSafeInteger(input.revision)&&input.revision>0,'事件版本无效。');
+  const row=await first(env,`SELECT snapshot,reason,created_at FROM research_event_versions
+    WHERE owner=? AND event_id=? AND revision=?`,user.id,event.id,input.revision);
+  check(row,'未找到这条事件的指定版本。',404);
+  const snapshot=JSON.parse(row.snapshot);
+  check(snapshot&&typeof snapshot==='object'&&snapshot.id===event.id&&snapshot.revision===input.revision&&snapshot.project_id===event.project_id&&
+    snapshot.individual_id===event.individual_id,'事件版本与所属档案不一致。',409);
+  return json({...row,snapshot});
+}
+
 function observationTime(value){
   const stamp=eventTime(value,'实际观察时间'),day=stamp.slice(0,10);
   // Unlike planned events, a date alone is insufficient. Compare instants, including offset aliases.
@@ -416,10 +452,44 @@ function buildPreview(project,selected,generated){
     notice:'这是本机离线整理的结构化预览，不是 AI 结论，也没有上传或调用真实外部模型。'
   };
 }
+function reviewRange(value){
+  if(value===undefined)return null;
+  check(value&&typeof value==='object'&&!Array.isArray(value),'复盘日期范围格式错误。');
+  const day=key=>{
+    const date=value[key]===undefined?'':value[key];
+    if(date==='')return '';
+    check(typeof date==='string'&&/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date))&&
+      new Date(date).toISOString().slice(0,10)===date,'复盘日期无效。');
+    return date;
+  };
+  const start=day('start'),end=day('end');
+  check(!start||!end||start<=end,'复盘起始日期不能晚于结束日期。');
+  return start||end?{start,end}:null;
+}
+
+// Match the desktop's local calendar, retaining date-only and local wall-clock records.
+function eventDay(event){
+  const stamp=event.actual_at||event.planned_at||event.recorded_at;
+  if(!stamp)return '';
+  if(!/(?:Z|[+-]\d\d:\d\d)$/.test(stamp))return stamp.slice(0,10);
+  const date=new Date(stamp);
+  return Number.isFinite(+date)?new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,10):'';
+}
+
 async function reviewPreview(env,user,input){
   const project=await ensureProjectRevision(env,user,input.project_id,input.project_revision);
   const selection={entry_ids:idList(input.entry_ids??[],'实验记录',100),individual_ids:idList(input.individual_ids??[],'个体',100),event_ids:idList(input.event_ids??[],'个体事件',300)};
-  const selected=await selectedRows(env,user,project,selection),preview=buildPreview(project,selected,now());
+  const range=reviewRange(input.date_range);
+  const selected=await selectedRows(env,user,project,selection);
+  if(range){
+    const includes=day=>day&&(!range.start||day>=range.start)&&(!range.end||day<=range.end);
+    // A batch's linked entry is verified for access/version, but is not added to preview.experiments here.
+    check(selected.entries.every(entry=>includes(entryMetadata(entry).date))&&selected.events.every(event=>includes(eventDay(event))),
+      '所选实验或事件不在复盘日期范围内，请重新筛选。',409);
+    selection.date_range=range;
+  }
+  const preview=buildPreview(project,selected,now());
+  if(range)preview.date_range=range;
   // The desktop serializes workspace mutations. Pin exactly what the review UI showed.
   const versions=items=>items.map(row=>[row.id,row.revision]).sort(([a],[b])=>a.localeCompare(b));
   const sources=JSON.stringify([project.id,project.revision,selection,
@@ -428,7 +498,7 @@ async function reviewPreview(env,user,input){
 }
 async function saveReview(env,user,input){
   const prepared=await reviewPreview(env,user,input),created=now();
-  if(input.sources!==undefined)check(input.sources===prepared.sources,'复盘来源已变化，请重新生成预览。',409);
+  if(prepared.selection.date_range||input.sources!==undefined)check(input.sources===prepared.sources,'复盘来源已变化，请重新生成预览。',409);
   const linkedVersions=JSON.stringify(Object.fromEntries(prepared.linked.map(row=>[row.id,row.revision])));
   const verifyLinks=prepared.linked.length?[
     query(env,`INSERT INTO mutation_guard SELECT count(*)=? FROM (${linkedEntryQuery}) e
@@ -464,6 +534,7 @@ async function reviewDetail(env,user,id){
 
 export async function projectWorkbenchRoute(env,user,path,payload,url){
   const input=payload??{};
+  check(input.team_id===undefined||input.team_id===null,'仅支持本机个人台账。');
   if(path==='/api/project-workbench'||path==='/api/project-workbench/overview')return overview(env,user);
   if(path==='/api/project-workbench/project/detail')return json(await projectDetail(env,user,input.id));
   if(path==='/api/project-workbench/project/create')return createProject(env,user,input);
@@ -473,9 +544,13 @@ export async function projectWorkbenchRoute(env,user,path,payload,url){
   if(path==='/api/project-workbench/individual/save')return saveIndividual(env,user,input);
   if(path==='/api/project-workbench/event/create')return createEvent(env,user,input);
   if(path==='/api/project-workbench/event/save')return saveEvent(env,user,input);
+  if(path==='/api/project-workbench/event/version')return eventVersion(env,user,input);
   if(path==='/api/project-workbench/observation/batch')return saveObservations(env,user,input);
   if(path==='/api/project-workbench/observation/correct')return saveObservations(env,user,input,true);
-  if(path==='/api/project-workbench/review/preview')return json(await reviewPreview(env,user,input));
+  if(path==='/api/project-workbench/review/preview'){
+    const {project,selection,preview,sources}=await reviewPreview(env,user,input);
+    return json({project:{id:project.id,revision:project.revision},selection,preview,sources});
+  }
   if(path==='/api/project-workbench/review/save')return saveReview(env,user,input);
   if(path==='/api/project-workbench/review/detail')return json(await reviewDetail(env,user,input.id));
   if(path==='/api/project-workbench/review/list'){

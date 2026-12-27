@@ -21,11 +21,14 @@ export function mountActionDialog() {
   dialog.querySelector('#note-action-cancel').onclick = () => dialog.close();
   let pending = false;
 
-  return (title, description, {collectReason = false, reasonLabel = '修订原因', minimumReasonLength = 1, invoker} = {}) => {
+  return (title, description, {collectReason = false, reasonLabel = '修订原因', minimumReasonLength = 1, invoker, tone = 'default'} = {}) => {
     if (pending) return Promise.resolve(null);
     dialog.querySelector('#note-action-title').textContent = title;
     dialog.querySelector('#note-action-description').textContent = description;
-    dialog.querySelector('#note-action-confirm').textContent = title;
+    const destructive = /移入回收站|清空|删除|丢弃|放弃|替换当前孔位|归档模板/.test(title);
+    const confirm = dialog.querySelector('#note-action-confirm');
+    confirm.textContent = title;
+    confirm.className = 'button ' + (tone === 'danger' || (tone === 'default' && destructive) ? 'danger' : 'primary');
     reasonField.hidden = !collectReason;
     reasonField.querySelector('span').textContent = reasonLabel;
     reason.disabled = !collectReason;

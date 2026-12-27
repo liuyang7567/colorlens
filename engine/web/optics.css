@@ -56,3 +56,31 @@ dialog.ls-question{width:min(410px,94vw);padding:24px;z-index:9}dialog.ls-questi
 @media(max-height:480px) and (min-width:560px){#lens #ls-shared{margin:4px 0 0}#lens #ls-shared button{min-height:29px;padding:4px 6px}#lens .viewer{overflow:auto}#lens #ls-zoom{top:auto;bottom:3px;right:4px;min-height:28px}}
 #lens #ls-playback{border:0;padding:0;margin-top:0}#lens #ls-playback summary{font-size:15px;border-radius:10px;background:#eef8f6;padding:10px 12px}#lens #ls-movie{width:100%;max-height:260px;border-radius:9px;background:#0b1e24;margin:8px 0 0}#lens #ls-localFilm button{font-size:12px;padding:6px 8px}
 #lens #ls-still{display:block;max-height:230px;max-width:100%;margin:10px auto;border-radius:8px}#lens #ls-slider{accent-color:#007469;padding:0;border:0}
+
+/* Follow the active workbench theme while keeping media previews dark. */
+html[data-workbench-theme=dark] #lens,
+html[data-workbench-theme=dark] .ls-question{color-scheme:dark;--teal:#8ce1d8;--ink:#e9f4fa;--hair:#365363;--sub:#b5c9d6;--paper:#122632;--shade:#0c1d28}
+html[data-workbench-theme=dark] #lens .ls-mark{background:#19464b;color:#8ce1d8}
+html[data-workbench-theme=dark] #lens button:enabled:hover,
+html[data-workbench-theme=dark] .ls-question button:hover{border-color:#4f7c86;background:#1a3848}
+html[data-workbench-theme=dark] #lens button.go,
+html[data-workbench-theme=dark] .ls-question button.go,
+html[data-workbench-theme=dark] #ls-reopen{background:#087a73;color:#f4ffff;border-color:transparent}
+html[data-workbench-theme=dark] #lens button.go:enabled:hover,
+html[data-workbench-theme=dark] .ls-question button.go:hover{background:#0b928a}
+html[data-workbench-theme=dark] #lens button.danger{color:#ffb4ab}
+html[data-workbench-theme=dark] #lens .ls-aside,
+html[data-workbench-theme=dark] #lens .ls-tabs{background:var(--paper)}
+html[data-workbench-theme=dark] #lens input:not([type=checkbox]),
+html[data-workbench-theme=dark] #lens textarea,
+html[data-workbench-theme=dark] #lens select{background:#193240;border-color:var(--hair);color:var(--ink)}
+html[data-workbench-theme=dark] #ls-invitation{background:#173342}
+html[data-workbench-theme=dark] #lens #ls-de{color:#8ce1d8}
+html[data-workbench-theme=dark] #lens .sample[aria-pressed=true]{background:#153d43;border-color:#62bcb2;box-shadow:inset 3px 0 #79d9d0}
+html[data-workbench-theme=dark] #lens .swatch{background:#233e4c;border-color:#4c6d7a}
+html[data-workbench-theme=dark] #lens .rgb,
+html[data-workbench-theme=dark] #lens .lab{color:#c2d8e3}
+html[data-workbench-theme=dark] #lens #ls-warn{color:#ffe0a8;background:#3d3421}
+html[data-workbench-theme=dark] #lens #ls-playback summary{background:#173342}
+html[data-workbench-theme=dark] #lens #ls-slider{accent-color:#7ed9ce}
+html[data-workbench-theme=dark] #nav-optics.ls-running{color:#8be0d7}
