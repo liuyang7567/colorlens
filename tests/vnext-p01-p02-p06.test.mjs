@@ -10,7 +10,7 @@ const root=dirname(dirname(fileURLToPath(import.meta.url)));
 test('P01/P02/P06 checklist uses the object IDs for each selection type',async()=>{
   const source=await readFile(join(root,'engine','web','research-workbench.js'),'utf8');
   assert.match(source,/const checklistId = \{\s*entry: item => item\.entry_id,\s*individual: item => item\.id,\s*event: item => item\.id\s*\};/s);
-  assert.match(source,/checklist\("pwb-review-entries",state\.detail\?\.entries\|\|\[\],"entry",/);
+  assert.match(source,/checklist\("pwb-review-entries",\(state\.detail\?\.entries\|\|\[\]\)\.filter\(item=>!item\.deleted\),"entry",state\.reviewSelection\.entry_ids/);
   assert.match(source,/checklist\("pwb-review-individuals"[\s\S]*?"individual",/);
   assert.match(source,/checklist\("pwb-review-events"[\s\S]*?"event",/);
 });
