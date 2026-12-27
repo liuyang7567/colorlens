@@ -31,7 +31,17 @@ const field=(key,label,type='text',required=false,unit='')=>({key,label,type,req
 export const builtinTemplates=[
   {id:'builtin-qpcr',revision:1,definition:cleanTemplate({title:'qPCR / RT-qPCR 实验记录',description:'记录样本、内参、原始读数和计算前提；不是仪器说明书或显著性判定。',kind:'research',sections:{purpose:'记录本次比较的目标基因、组别及问题。',materials:'记录试剂、引物、内参选择依据、厂家货号与批次。',procedure:'按已验证的本实验室方案操作。记录对照、技术孔与独立样本的对应关系，保留原始扩增和熔解资料。',results:'填写真实 Ct / ΔCt 或关联分析快照；不要把未扩增填为 0。',discussion:'检查效率、内参稳定性、异常与未满足的前提；假设与事实分开记录。'},fields:[field('sample_batch','样本批次','text',true),field('reference_gene','内参名称','text',true),field('instrument','仪器'),field('kit_lot','试剂批号')],steps:['已区分独立样本和技术重复','已检查对照及原始曲线','已保留原始数据和所用计算方法']})},
   {id:'builtin-elisa',revision:1,definition:cleanTemplate({title:'ELISA 实验记录',description:'用于规范记录实际试剂盒和本批次标准品；当前常规 OD 工具不自动反算未知浓度。',kind:'research',sections:{purpose:'记录待测指标、样本与比较目的。',materials:'按实际试剂盒填写厂家、货号、物种、批号和说明书版本。',procedure:'记录本批次标准品、空白、对照、板位、稀释及仪器读数设置。操作条件以实际说明书和实验室方案为准。',results:'保存原始 OD、背景处理和重复孔数据；未经校准不得填入推测浓度。',discussion:'记录异常、范围限制与后续复测计划。'},fields:[field('analyte','检测指标','text',true),field('kit_lot','试剂盒批号','text',true),field('sample_batch','样本批次'),field('dilution','稀释倍数','number',false,'倍')],steps:['已记录实际说明书版本','已保留标准品、空白与板位','已检查背景校正是否重复执行']})},
-  {id:'builtin-bca',revision:1,definition:cleanTemplate({title:'BCA 蛋白测定记录',description:'规范记录标准品、样本与读数；不提供替代实际试剂盒的固定操作条件。',kind:'course',sections:{purpose:'记录本次测定目标和样本来源。',materials:'记录标准品、样本缓冲液、试剂批号与实际操作方案。',procedure:'按说明书和实验室方案操作，记录空白、标准系列、重复孔及样本稀释。',results:'保留实际读数和处理过程，说明是否已在仪器端扣除空白。',discussion:'记录干扰因素、测定范围和需复测的样本。'},fields:[field('sample_batch','样本批次','text',true),field('standard_lot','标准品批次'),field('dilution','样本稀释倍数','number',false,'倍')],steps:['已记录样本缓冲液','已区分标准品、空白和未知样本','已保存原始读数']})}
+  {id:'builtin-bca',revision:1,definition:cleanTemplate({title:'BCA 蛋白测定记录',description:'规范记录标准品、样本与读数；不提供替代实际试剂盒的固定操作条件。',kind:'course',sections:{purpose:'记录本次测定目标和样本来源。',materials:'记录标准品、样本缓冲液、试剂批号与实际操作方案。',procedure:'按说明书和实验室方案操作，记录空白、标准系列、重复孔及样本稀释。',results:'保留实际读数和处理过程，说明是否已在仪器端扣除空白。',discussion:'记录干扰因素、测定范围和需复测的样本。'},fields:[field('sample_batch','样本批次','text',true),field('standard_lot','标准品批次'),field('dilution','样本稀释倍数','number',false,'倍')],steps:['已记录样本缓冲液','已区分标准品、空白和未知样本','已保存原始读数']})},
+  ...[
+    ['od','常规读数','对照仪器文件，保留读数类型、原始单位和复核状态。',[field('series','检测项目','text',true),field('instrument','仪器编号'),field('unit','原始单位'),field('reference','源文件编号')]],
+    ['image','图像显色','记录原图来源、图像编号和参照说明。',[field('image_id','原图编号','text',true),field('series','观察项目'),field('reference','参照说明')]],
+    ['blot','Western blot','将原图、检测指标和归一化说明保存在同一条记录中。',[field('image_id','原图编号'),field('target','检测指标','text',true),field('reference','归一化依据'),field('batch','检测批次')]],
+    ['flow','流式检测','登记来源文件、检测批次和分析版本。',[field('source_file','文件编号','text',true),field('target','检测指标'),field('batch','数据批次'),field('version','分析版本')]],
+    ['other','其他检测','保留自定义检测名称、批次、资料来源及复核人。',[field('series','检测名称','text',true),field('batch','数据批次'),field('reference','资料来源'),field('reviewer','复核人')]]
+  ].map(([id,name,description,fields])=>({id:'builtin-'+id,revision:1,definition:cleanTemplate({
+    title:name+'记录',description,kind:'research',fields,
+    steps:['已核对实验和来源编号','已保留原始资料','已标明异常或待复核项']
+  })}))
 ];
 
 export async function loadTemplate(env,user,id,revision){
@@ -94,10 +104,17 @@ export async function templatesRoute(env,user,path,payload){
   if(path.endsWith('/archive')){
     check(current,'请选择自己的模板。');await env.DB.batch([query(env,'UPDATE experiment_templates SET archived=1,updated_at=? WHERE id=? AND owner=? AND revision=? AND archived=0',now(),current.id,user.id,current.revision),query(env,'INSERT INTO mutation_guard VALUES(changes())'),query(env,'DELETE FROM mutation_guard')]);return json({ok:true});
   }
-  const definition=cleanTemplate(payload.definition),serialized=JSON.stringify(definition),id=current?.id??uid(),revision=(current?.revision??0)+1,date=now();
+  const {statements,binding:{id,revision}}=await prepareTemplate(env,user,payload.definition,current);
+  await env.DB.batch(statements);
+  return json(await loadTemplate(env,user,id,revision));
+}
+
+export async function prepareTemplate(env,user,input,current=null){
+  const definition=cleanTemplate(input),serialized=JSON.stringify(definition),id=current?.id??uid(),revision=(current?.revision??0)+1,date=now();
   check(revision<=100,'一个模板最多保留 100 个版本，请另存为新模板。');
   if(!current)check((await first(env,'SELECT COUNT(*) AS count FROM experiment_templates WHERE owner=?',user.id)).count<100,'每个账号最多 100 个个人模板（含归档）。');
   const statements=current?[query(env,'UPDATE experiment_templates SET revision=?,updated_at=? WHERE id=? AND owner=? AND revision=? AND archived=0',revision,date,id,user.id,current.revision),query(env,'INSERT INTO mutation_guard VALUES(changes())'),query(env,'DELETE FROM mutation_guard')]:[query(env,'INSERT INTO experiment_templates VALUES(?,?,?,0,?)',id,user.id,revision,date)];
-  statements.push(query(env,'INSERT INTO template_versions VALUES(?,?,?,?,?,?)',id,user.id,revision,serialized,await sha(serialized),date));await env.DB.batch(statements);
-  return json(await loadTemplate(env,user,id,revision));
+  const sha256=await sha(serialized);
+  statements.push(query(env,'INSERT INTO template_versions VALUES(?,?,?,?,?,?)',id,user.id,revision,serialized,sha256,date));
+  return {statements,binding:{id,revision,sha256,source:'library',definition}};
 }

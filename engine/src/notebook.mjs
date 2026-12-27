@@ -53,14 +53,18 @@ export async function save(env,user,entry,reason,previous,extra=[]) {
   await env.DB.batch([...extra,...updateStatements(env,user,entry,reason,previous)]);
   return entry;
 }
-export async function create(env,user,payload,trustedBinding=null) {
+export async function prepareEntry(env,user,payload,trustedBinding=null) {
   const binding=await templateBinding(env,user,payload,trustedBinding);
   const initialized=binding?{...binding.definition.sections,kind:binding.definition.kind,template:'report',...payload,template_binding:binding,title:payload.title||binding.definition.title}:payload;
   const data=cleanData({...initialized,status:'draft'},binding);
   data.status='draft';
   validateImages(data,[]);
   const entry={id:uid(),data,created_at:now(),updated_at:now(),revision:1,deleted:0,attachments:[],events:[],analyses:[]};
-  await execute(env,'INSERT INTO entries VALUES(?,?,?,?,?,?)',entry.id,user.id,JSON.stringify(entry),1,'创建记录',entry.updated_at);
+  return {entry,statement:query(env,'INSERT INTO entries VALUES(?,?,?,?,?,?)',entry.id,user.id,JSON.stringify(entry),1,'创建记录',entry.updated_at)};
+}
+export async function create(env,user,payload,trustedBinding=null) {
+  const {entry,statement}=await prepareEntry(env,user,payload,trustedBinding);
+  await statement.run();
   return entry;
 }
 export async function fileRow(env,user,id) {

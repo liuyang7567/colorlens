@@ -1,4 +1,8 @@
 import {check, first, rows, json} from './common.mjs';
+import {prepareTemplate,loadTemplate} from './templates.mjs';
+import {prepareEntry} from './notebook.mjs';
+import {newEntryLink} from './project-workbench.mjs';
+import {samplesRoute} from './samples.mjs';
 import {identifier,amount} from './lab.mjs';
 
 // Only local, explicit identifiers. No matching on titles or legacy project labels.
@@ -7,6 +11,7 @@ export async function flowIndex(env,user) {
   const projects=await rows(env,'SELECT id,title,stage,revision FROM research_projects WHERE owner=? AND deleted=0 ORDER BY updated_at DESC,id',user.id);
   const entries=await rows(env,`SELECT id, revision, updated_at,
     json_extract(doc,'$.data.title') AS title,json_extract(doc,'$.data.date') AS date,
+    json_extract(doc,'$.data.template_binding.definition.title') AS template,
     json_extract(doc,'$.data.status') AS status FROM entries
     WHERE owner=? AND NOT COALESCE(json_extract(doc,'$.deleted'),0) ORDER BY updated_at DESC,id`,user.id);
   const links=await rows(env,`SELECT l.entry_id,l.project_id FROM research_project_entry_links l
@@ -45,4 +50,41 @@ export async function flowLinks(env,user,value) {
     JOIN inventory_lots l ON l.id=e.lot_id AND l.scope=?
     WHERE c.owner=? AND c.entry_id=? AND e.kind='consume' ORDER BY e.created_at DESC`,scope,user.id,id);
   return json({entry,samples,plates,snapshots,bookings,observations,usage:usage.map(({delta,...item})=>({...item,quantity:amount(-delta)}))});
+}
+
+// A single queued request produces one coherent board, including all occupied
+// positions. An unrelated or archived neighbour must never appear to be vacant.
+export async function flowBoard(env,user){
+  const index=await (await flowIndex(env,user)).json();
+  const {samples,boxes}=await (await samplesRoute(env,user,'/api/samples/list',{status:'all'})).json();
+  const links=await rows(env,`SELECT l.entry_id,l.sample_id FROM sample_links l
+    JOIN entries e ON e.id=l.entry_id AND e.owner=l.owner
+    JOIN lab_samples s ON s.id=l.sample_id AND s.scope=?
+    WHERE l.owner=? AND l.active=1 AND NOT COALESCE(json_extract(e.doc,'$.deleted'),0)`,'user:'+user.id,user.id);
+  const notes=await rows(env,`SELECT n.id,n.entry_id,n.method,n.snapshot_id,json_extract(n.content,'$.title') title,n.updated_at
+    FROM assay_notes n JOIN entries e ON e.id=n.entry_id AND e.owner=n.owner
+    WHERE n.owner=? AND NOT COALESCE(json_extract(e.doc,'$.deleted'),0) ORDER BY n.updated_at DESC,n.id`,user.id);
+  return json({...index,samples,boxes,links,notes});
+}
+
+// Resolve a checked library version on the local service. Never use submitted
+// template values, completion state, raw bindings or legacy labels for ownership.
+export async function flowCreate(env,user,input){
+  check(input?.template_ref && typeof input.template_ref.id==='string' &&
+    Number.isSafeInteger(input.template_ref.revision),'请明确选择模板和版本。');
+  const record=await loadTemplate(env,user,input.template_ref.id,input.template_ref.revision);
+  check(!record.archived,'模板已归档，请刷新列表。',409);
+  check(!input.project_id || Number.isSafeInteger(input.project_revision),'请重新确认课题版本。',409);
+  const statements=[];
+  let binding={id:record.id,revision:record.revision,sha256:record.sha256,source:'library',definition:record.definition};
+  if(input.copy_title!==undefined){
+    const prepared=await prepareTemplate(env,user,{...record.definition,title:input.copy_title});
+    binding=prepared.binding;
+    statements.push(...prepared.statements);
+  }
+  const {entry,statement}=await prepareEntry(env,user,{title:input.title,date:input.date},binding);
+  statements.push(statement);
+  if(input.project_id)statements.push(...await newEntryLink(env,user,input.project_id,input.project_revision,entry));
+  await env.DB.batch(statements);
+  return json(entry);
 }

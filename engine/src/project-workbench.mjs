@@ -185,6 +185,13 @@ async function linkEntry(env,user,input){
   check(!existing||existing.owner===user.id,'实验关联无效，请刷新后核对。',409);
   if(action==='link'&&existing)return json(await projectDetail(env,user,project.id));
   if(action==='unlink'&&!existing)return json(await projectDetail(env,user,project.id));
+  await env.DB.batch(linkStatements(env,user,project,entry,action));return json(await projectDetail(env,user,project.id));
+}
+export async function newEntryLink(env,user,id,revision,entry){
+  return linkStatements(env,user,await ensureProjectRevision(env,user,id,revision),entry,'link');
+}
+function linkStatements(env,user,project,entry,action){
+  const entryId=entry.id;
   const next={...project,revision:project.revision+1,updated_at:now()};
   const statements=[query(env,'UPDATE research_projects SET revision=?,updated_at=? WHERE id=? AND owner=? AND revision=?',next.revision,next.updated_at,project.id,user.id,project.revision),...guard(env)];
   if(action==='link')statements.push(query(env,`INSERT INTO research_project_entry_links
@@ -192,7 +199,7 @@ async function linkEntry(env,user,input){
     project.id,next.updated_at,entryId,user.id,entry.revision),...guard(env));
   else statements.push(query(env,'DELETE FROM research_project_entry_links WHERE project_id=? AND entry_id=? AND owner=?',project.id,entryId,user.id),...guard(env));
   statements.push(query(env,'INSERT INTO research_project_versions VALUES(?,?,?,?,?,?)',project.id,user.id,next.revision,projectSnapshot(next),action==='link'?'关联现有实验记录':'解除实验记录关联',next.updated_at));
-  await env.DB.batch(statements);return json(await projectDetail(env,user,project.id));
+  return statements;
 }
 
 async function createIndividual(env,user,input){
