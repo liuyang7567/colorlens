@@ -1,5 +1,5 @@
 import {check, first, rows, json} from './common.mjs';
-import {identifier} from './lab.mjs';
+import {identifier,amount} from './lab.mjs';
 
 // Only local, explicit identifiers. No matching on titles or legacy project labels.
 // The desktop dispatcher serializes reads with mutations and whole-store backups.
@@ -29,9 +29,20 @@ export async function flowLinks(env,user,value) {
     WHERE owner=? AND entry_id=? ORDER BY updated_at DESC`,user.id,id);
   const snapshots=await rows(env,`SELECT id,created_at,json_extract(data,'$.experiment.name') AS name FROM analyses
     WHERE owner=? AND entry_id=? ORDER BY created_at DESC`,user.id,id);
-  const bookings=await rows(env,`SELECT b.id,b.device_id,d.code,b.starts_at,b.ends_at,b.status,b.actual_start,b.actual_end
+  const bookings=await rows(env,`SELECT b.id,b.device_id,d.code,b.starts_at,b.ends_at,b.status,s.started_at,b.actual_start,b.actual_end
     FROM booking_entry_links l JOIN equipment_bookings b ON b.id=l.booking_id AND b.owner=l.owner
     JOIN equipment_devices d ON d.id=b.device_id AND d.scope=?
+    LEFT JOIN local_booking_starts s ON s.booking_id=b.id AND s.owner=b.owner
     WHERE l.owner=? AND l.entry_id=? ORDER BY b.starts_at DESC`,scope,user.id,id);
-  return json({entry,samples,plates,snapshots,bookings});
+  const observations=await rows(env,`SELECT ev.id,ev.project_id,ev.actual_at,ind.label,
+    json_extract(ev.data,'$.status') AS status,json_extract(ev.data,'$.description') AS description,
+    json_extract(ev.data,'$.note') AS note FROM research_events ev
+    JOIN research_individuals ind ON ind.id=ev.individual_id AND ind.owner=ev.owner AND ind.project_id=ev.project_id
+    WHERE ev.owner=? AND ev.deleted=0 AND json_extract(ev.data,'$.source')='batch-observation'
+    AND json_extract(ev.data,'$.entry_id')=? ORDER BY ev.actual_at DESC`,user.id,id);
+  const usage=await rows(env,`SELECT e.id,e.lot_id,e.created_at,e.delta,l.code,l.unit
+    FROM consumption_links c JOIN inventory_events e ON e.id=c.event_id AND e.owner=c.owner
+    JOIN inventory_lots l ON l.id=e.lot_id AND l.scope=?
+    WHERE c.owner=? AND c.entry_id=? AND e.kind='consume' ORDER BY e.created_at DESC`,scope,user.id,id);
+  return json({entry,samples,plates,snapshots,bookings,observations,usage:usage.map(({delta,...item})=>({...item,quantity:amount(-delta)}))});
 }

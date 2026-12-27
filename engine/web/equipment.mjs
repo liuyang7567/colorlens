@@ -17,7 +17,7 @@ const moveDate=(date,days)=>new Date(date.getFullYear(),date.getMonth(),date.get
 const utcInput=id=>{const value=element(id).value;if(!value||!Number.isFinite(new Date(value).getTime()))throw new Error('请填写有效的本地时间。');return new Date(value).toISOString();};
 export function mountEquipment(){
   const page=node('section');page.id='equipment-page';page.className='workspace-page';page.hidden=true;page.tabIndex=-1;page.setAttribute('aria-labelledby','equipment-title');page.innerHTML=`<div class="dialog-header"><div><h1 id="equipment-title">设备与预约</h1><p>按空闲时段预约，按实际使用补充记录。</p></div><a href="#notebook" class="button secondary">返回我的实验</a></div><p class="cloud-warning">本机设备台账和预约仅供个人安排。时间按电脑本地时区输入，保存为 UTC。</p><p id="equipment-status" class="cloud-status" role="status" aria-live="polite"></p><label>设备空间<select id="equipment-workspace"><option value="private">我的私有设备</option></select></label><p id="equipment-role"></p><div class="cloud-actions"><button id="equipment-refresh" type="button" class="button secondary" data-optic="sync">刷新设备</button><button id="equipment-new" type="button" class="button primary" data-optic="create">登记设备</button></div>
-    <form id="equipment-create-form" hidden><h2>登记设备</h2><div class="sample-fields"><label>唯一设备编号<input id="equipment-create-code" maxlength="60" required></label>${fields('equipment-create')}</div><label id="equipment-consent-label" class="cloud-consent"><input id="equipment-consent" type="checkbox"> 我有权向当前团队登记此设备，预约用途和使用记录对整个团队可见。</label><div class="cloud-actions"><button class="button primary">保存设备</button><button id="equipment-create-cancel" type="button" class="button secondary">取消</button></div></form><div id="equipment-list" class="template-catalog"></div>
+    <form id="equipment-create-form" hidden><h2>登记设备</h2><div class="sample-fields"><label>唯一设备编号<input id="equipment-create-code" maxlength="60" required></label>${fields('equipment-create')}</div><label id="equipment-consent-label" class="cloud-consent"><input id="equipment-consent" type="checkbox"> 我有权向当前团队登记此设备，预约用途和使用记录对整个团队可见。</label><div class="cloud-actions"><button class="button primary">保存设备</button><button id="equipment-create-cancel" type="button" class="button secondary">取消</button></div></form><div class="flow-equipment-filter"><label>地点<select id="equipment-location-filter"><option value="">全部地点</option></select></label><label>设备或功能<input type="search" id="equipment-find" placeholder="按名称、编号、型号或设备说明查找"></label><span id="equipment-found" role="status"></span></div><div id="equipment-list" class="template-catalog"></div>
     <section id="equipment-detail" hidden><div class="dialog-header"><h2 id="equipment-detail-title"></h2><div class="cloud-actions"><button id="equipment-detail-refresh" type="button" class="button secondary" data-optic="sync">刷新此设备</button><button id="equipment-export" type="button" class="button secondary" data-optic="export">导出此设备 JSON</button></div></div><p id="equipment-detail-summary"></p><pre id="equipment-metadata"></pre>
     <form id="equipment-manage-form"><h3>设备维护与修订</h3><label>操作<select id="equipment-action"><option value="edit">修订设备资料</option><option value="maintenance">进入维护</option><option value="available">恢复可预约</option><option value="retire">退役</option></select></label><div id="equipment-edit-fields" class="sample-fields">${fields('equipment-edit')}</div><label>原因<textarea id="equipment-manage-reason" rows="2" maxlength="1000" required></textarea></label><p>维护/退役前须明确取消所有未结束预约，不会静默取消别人的安排。</p><button class="button secondary">保存设备变化</button></form>
     <form id="equipment-book-form"><h3>预约使用</h3><p>最短 1 分钟，最长 7 天，未来一年内；允许补登刚开始的 15 分钟。相邻时段可预约，重叠时段会被数据库拒绝。修改时段请先取消旧预约再新建。</p><div class="sample-fields"><label>开始时间（电脑本地）<input id="equipment-book-start" type="datetime-local" required></label><label>结束时间（电脑本地）<input id="equipment-book-end" type="datetime-local" required></label></div><label>关联实验（选填）<select id="equipment-book-entry"><option value="">暂不关联</option></select></label><label>预约用途（选填）<textarea id="equipment-book-purpose" maxlength="500" rows="2"></textarea></label><button class="button primary">确认预约</button></form>
@@ -32,6 +32,70 @@ export function mountEquipment(){
     '设备与预约中有尚未提交的输入。确认后将放弃这些输入。',invoker))&&!page.inert;
   const readFields=prefix=>Object.fromEntries(['name','model','serial','location','notes'].map(key=>[key,element(prefix+'-'+key).value]));
   const run=workspaceAction(page,error=>{status(error.message);toast(error.message,true);});
+  const filter=element('equipment-find'),locationFilter=element('equipment-location-filter');
+  function filterDevices(){
+    const q=filter.value.trim().toLocaleLowerCase();
+    let found=0;
+    const cards=element('equipment-list').querySelectorAll('[data-device-id]');
+    for(const card of cards){
+      const device=listing.devices.find(x=>x.id===card.dataset.deviceId);
+      card.hidden=!device||(locationFilter.value!==''&&locationFilter.value!==device.location)||
+        ![device.name,device.code,device.notes,device.model,device.location].join(' ').toLocaleLowerCase().includes(q);
+      if(!card.hidden)found++;
+    }
+    element('equipment-found').textContent=found+' 台设备';
+  }
+  filter.oninput=filterDevices;
+  locationFilter.onchange=filterDevices;
+  function showSlots(day){
+    const target=element('equipment-slots'),form=element('equipment-book-form');
+    target.replaceChildren();
+    target.hidden=form.hidden;
+    if(form.hidden||!day)return;
+    const id=current.id,revision=current.revision;
+    const start=new Date(day+'T00:00:00'),limit=moveDate(start,1).getTime();
+    const caption=node('p',day+' · 每格 30 分钟，点选后可修改起止时间。已占用和过去的时段不可选。');
+    target.append(caption);
+    const grid=node('div',undefined,'slot-grid');
+    const now=Date.now();
+    let first=false;
+    for(let t=start.getTime();t<limit;t+=1800000){
+      const end=t+1800000;
+      const conflict=current.bookings.some(b=>b.status==='confirmed'&&b.starts_at<end&&b.ends_at>t);
+      const label=displayClock.format(t);
+      const slot=button(label,()=>{
+        if(current?.id!==id||current.revision!==revision||page.inert||form.hidden)return;
+        if(t<Date.now()-900000){showSlots(day);return;}
+        element('equipment-book-start').value=localInput(t);
+        element('equipment-book-end').value=localInput(end);
+        dirty=true;
+        form.scrollIntoView({block:'center'});
+        element('equipment-book-start').focus({preventScroll:true});
+        status('已填入 '+day+' '+label+' 的时段。确认预约后才会写入台账。');
+      });
+      slot.disabled=conflict||t<now-900000||t>now+365*86400000;
+      slot.title=label+(conflict?' · 已占用':slot.disabled?' · 不可选':' · 可选');
+      slot.setAttribute('aria-label',slot.title);
+      if(!first&&!slot.disabled){slot.dataset.first='true';first=true}
+      grid.append(slot);
+    }
+    target.append(grid);
+    grid.querySelector('[data-first]')?.focus({preventScroll:true});
+  }
+  async function trackUsage(device,item,invoker){
+    const action=item.started_at?'return':'start',label=item.started_at?'归还设备':'开始使用';
+    if(!await mayReplace(invoker)||current!==device)return;
+    const question=device.code+' · '+device.name+'，预约 '+displayTime(item.start)+'。'+
+      (item.started_at?'将以当前时间结束使用并释放剩余时段。':'将以当前时间登记使用。此操作只记录本机台账。');
+    if(!await confirmWorkspaceAction(page,label,question,invoker)||current!==device)return;
+    await run(async()=>{
+      if(current!==device)return;
+      const requestBody={id:device.id,revision:device.revision,booking_id:item.id,
+        booking_revision:item.revision,action,reason:'人工登记 · '+label};
+      await after(await request('/api/equipment/booking-action',requestBody),dateKey(item.starts_at));
+      status(item.started_at?'已归还并记录实际时长。':'使用已开始，归还时将记录实际时长。');
+    });
+  }
   function markCurrentDevice(){
     for(const card of element('equipment-list').querySelectorAll('[data-device-id]')){
       const control=card.querySelector('button');
@@ -63,11 +127,16 @@ export function mountEquipment(){
       card.append(node('h3',device.code+' · '+device.name),node('p',statuses[device.status]+' · '+(device.location||'未登记位置')),view);
       target.append(card);
     }
+    const last=locationFilter.value;
+    const locations=[...new Set(listing.devices.map(d=>d.location).filter(Boolean))].sort();
+    locationFilter.replaceChildren(option('','全部地点'),...locations.map(x=>option(x,x)));
+    if(locations.includes(last))locationFilter.value=last;
+    filterDevices();
     if(!listing.devices.length)target.append(node('p','此空间还没有设备，私人设备不会自动出现在团队中。','empty-result'));
     markCurrentDevice();
   }
   async function open(id,signal){
-    if(id)clear();
+    if(id){clear();filter.value='';locationFilter.value='';}
     const result=await request('/api/equipment',undefined,{signal});
     signal?.throwIfAborted();
     settings=result;
@@ -107,14 +176,25 @@ export function mountEquipment(){
     const visible=current.bookings.filter(item=>item.starts_at<end.getTime()&&item.ends_at>start.getTime()&&(state==='all'||item.status===state))
       .sort((a,b)=>a.starts_at-b.starts_at);
     target.replaceChildren();
-    element('equipment-booking-count').textContent=`${visible.length} 条预约，日期和时间按本机时区显示。`;
+    element('equipment-booking-count').textContent=`${visible.length} 条预约，使用本机时区。选择日期查看 30 分钟时段。`;
     const days=element('equipment-days');days.replaceChildren();
+    let slots=element('equipment-slots');
+    if(!slots){slots=node('div');slots.id='equipment-slots';days.after(slots)}
+    slots.replaceChildren();slots.hidden=true;
     const groups=new Map();
     for(let offset=0;offset<7;offset++){
       const day=moveDate(start,offset),next=moveDate(start,offset+1),key=dateKey(day),label=displayDay.format(day);
       const count=visible.filter(item=>item.starts_at<next.getTime()&&item.ends_at>day.getTime()).length;
       const item=node('li');item.dataset.hasBooking=String(count>0);
-      item.append(node('strong',label),node('span',count+' 条'));days.append(item);
+      if(!element('equipment-book-form').hidden){
+        const choose=button(label,()=>{
+          days.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===choose)));
+          showSlots(key);
+        });
+        choose.title='选择 '+key+' 的半小时时段';
+        choose.setAttribute('aria-pressed','false');item.append(choose);
+      }else item.append(node('strong',label));
+      item.append(node('span',count+' 条'));days.append(item);
       groups.set(key,{label,bookings:[]});
     }
     for(const item of visible)groups.get(dateKey(Math.max(start.getTime(),item.starts_at))).bookings.push(item);
@@ -128,10 +208,17 @@ export function mountEquipment(){
           ?displayClock.format(item.starts_at)+' – '+displayClock.format(item.ends_at)
           :displayTime(item.start)+' – '+displayTime(item.end);
         const meta=node('div',undefined,'equipment-booking-time');
-        meta.append(node('strong',range),node('span',statuses[item.status],'equipment-booking-status'));
+        meta.append(node('strong',range),node('span',item.status==='confirmed'&&item.started_at?'使用中':statuses[item.status],'equipment-booking-status'));
         const content=node('div');
         if(item.entry_id)content.append(button('查看实验 · '+item.entry_id.slice(0,8),()=>window.ColorLensFlow.openEntry(item.entry_id),'text-button'));
         content.append(node('p',item.purpose||'未填写用途'),node('small',item.actor_name+' · '+item.owner.slice(0,8)));
+        if(item.started_at)content.append(node('small','已登记开始 · '+displayTime(item.started_at)));
+        if(item.status==='confirmed'&&item.owner===settings.user_id&&!current.team_id&&current.status==='available'&&
+          (item.started_at||(item.starts_at<=Date.now()&&item.ends_at>Date.now()))){
+          const device=current;
+          const action=button(item.started_at?'归还设备':'开始使用',e=>trackUsage(device,item,e.currentTarget));
+          action.dataset.use=item.started_at?'return':'start';content.append(action);
+        }
         if(item.actual_minutes!==null)content.append(node('p','人工记录使用 '+Number(item.actual_minutes.toFixed(2))+' 分钟。'));
         article.append(meta,content);
         if(['owner','editor'].includes(current.role)&&item.status==='confirmed'&&(current.role==='owner'||item.owner===settings.user_id)){
@@ -140,7 +227,7 @@ export function mountEquipment(){
             booking=item;dirty=false;
             element('equipment-booking-action-form').reset();element('equipment-booking-action-form').hidden=false;
             element('equipment-booking-action-title').textContent='处理 '+displayTime(item.start)+' 的预约';
-            element('equipment-actual-start').value=localInput(item.starts_at);
+            element('equipment-actual-start').value=localInput(item.started_at||item.starts_at);
             element('equipment-actual-end').value=localInput(Date.now());
             actualVisibility();element('equipment-booking-action-form').scrollIntoView({block:'start'});
             element('equipment-booking-action').focus({preventScroll:true});
@@ -196,7 +283,7 @@ export function mountEquipment(){
     const events=element('equipment-events');events.replaceChildren();
     for(const event of device.events){
       const article=node('article',undefined,'team-event');
-      article.append(node('strong','修订 '+event.revision+' · '+actions[event.kind]),node('small',event.actor_name+' · '+event.owner.slice(0,8)+' · '+event.created_at),node('pre',event.reason));
+      article.append(node('strong','修订 '+event.revision+' · '+(event.kind==='book'&&event.data.booking?.started_at?'开始使用':actions[event.kind])),node('small',event.actor_name+' · '+event.owner.slice(0,8)+' · '+event.created_at),node('pre',event.reason));
       const details=node('details');details.append(node('summary','查看当时设备与预约'),node('pre',JSON.stringify(event.data,null,2)));article.append(details);events.append(article);
     }
     (bookedDate?agenda:element('equipment-detail')).scrollIntoView({block:'start'});

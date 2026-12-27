@@ -9,7 +9,7 @@ function summary(device){return {id:device.id,code:device.code,...JSON.parse(dev
 async function deviceRow(env,user,id,write=false){const device=await first(env,'SELECT * FROM equipment_devices WHERE id=?',identifier(id));check(device,'设备不存在或没有权限。',404);return {device,access:await storedScope(env,user,device.scope,write)};}
 function updateDevice(env,device,previous){return [query(env,'UPDATE equipment_devices SET metadata=?,status=?,revision=?,updated_at=? WHERE id=? AND scope=? AND revision=?',device.metadata,device.status,device.revision,device.updated_at,device.id,device.scope,previous.revision),...guard(env)];}
 function eventStatement(env,user,device,kind,reason,booking=null){return query(env,'INSERT INTO equipment_events VALUES(?,?,?,?,?,?,?,?,?)',uid(),device.id,user.id,user.display_name||user.username,device.revision,kind,JSON.stringify({device:summary(device),booking:booking?bookingView(booking):null}),reason,now());}
-async function view(env,user,id){const {device,access}=await deviceRow(env,user,id);return {...summary(device),team_id:access.team?.id??null,workspace:access.team?.name??'我的私有设备',role:access.role,user_id:user.id,bookings:(await rows(env,'SELECT b.*,l.entry_id FROM equipment_bookings b LEFT JOIN booking_entry_links l ON l.booking_id=b.id AND l.owner=b.owner AND l.owner=? WHERE b.device_id=? ORDER BY b.starts_at DESC',user.id,id)).map(bookingView),events:(await rows(env,'SELECT * FROM equipment_events WHERE device_id=? ORDER BY revision DESC LIMIT 50',id)).map(event=>({...event,data:JSON.parse(event.data)})),events_total:(await first(env,'SELECT COUNT(*) AS count FROM equipment_events WHERE device_id=?',id)).count};}
+async function view(env,user,id){const {device,access}=await deviceRow(env,user,id);return {...summary(device),team_id:access.team?.id??null,workspace:access.team?.name??'我的私有设备',role:access.role,user_id:user.id,bookings:(await rows(env,'SELECT b.*,s.started_at,l.entry_id FROM equipment_bookings b LEFT JOIN local_booking_starts s ON s.booking_id=b.id AND s.owner=b.owner LEFT JOIN booking_entry_links l ON l.booking_id=b.id AND l.owner=b.owner AND l.owner=? WHERE b.device_id=? ORDER BY b.starts_at DESC',user.id,id)).map(bookingView),events:(await rows(env,'SELECT * FROM equipment_events WHERE device_id=? ORDER BY revision DESC LIMIT 50',id)).map(event=>({...event,data:JSON.parse(event.data)})),events_total:(await first(env,'SELECT COUNT(*) AS count FROM equipment_events WHERE device_id=?',id)).count};}
 export async function equipmentRoute(env,user,path,payload){
   const input=payload??{};
   if(path==='/api/equipment')return json({user_id:user.id,workspaces:[{team_id:null,name:'我的私有设备',role:'owner'},...await rows(env,`SELECT teams.id AS team_id,teams.name,team_members.role FROM teams JOIN team_members ON team_id=teams.id JOIN users founder ON founder.id=teams.owner WHERE user_id=? AND founder.disabled=0 ORDER BY teams.created_at DESC`,user.id)]});
@@ -23,7 +23,7 @@ export async function equipmentRoute(env,user,path,payload){
   const {device:previous,access}=await deviceRow(env,user,input.id,true);current(previous,input.revision);const device={...previous,revision:previous.revision+1,updated_at:now()};
   if(path==='/api/equipment/action'){
     check(access.role==='owner','仅私有所有者或团队负责人可维护设备。',403);const action=input.action,reason=text(input.reason,1000,'维护/修订原因',true).trim();check(['edit','maintenance','available','retire'].includes(action),'设备操作无效。');
-    if(action==='edit')device.metadata=JSON.stringify(metadata(input));else{if(action!=='available')check(!await first(env,"SELECT 1 FROM equipment_bookings WHERE device_id=? AND status='confirmed' AND ends_at>? LIMIT 1",device.id,Date.now()),'尚有未结束预约，请先明确取消后再停用设备。',409);device.status=action==='retire'?'retired':action;}
+    if(action==='edit')device.metadata=JSON.stringify(metadata(input));else{if(action!=='available')check(!await first(env,"SELECT 1 FROM equipment_bookings WHERE device_id=? AND status='confirmed' AND (ends_at>? OR id IN (SELECT booking_id FROM local_booking_starts)) LIMIT 1",device.id,Date.now()),'尚有未结束预约，请先明确取消后再停用设备。',409);device.status=action==='retire'?'retired':action;}
     await env.DB.batch([...scopeGuard(env,user,access),...updateDevice(env,device,previous),eventStatement(env,user,device,action,reason)]);return json(await view(env,user,device.id));
   }
   if(path==='/api/equipment/book'){
@@ -40,7 +40,37 @@ export async function equipmentRoute(env,user,path,payload){
     await env.DB.batch([...scopeGuard(env,user,access),...updateDevice(env,device,previous),query(env,'INSERT INTO equipment_bookings VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',booking.id,device.id,user.id,booking.actor_name,start,end,booking.purpose,'confirmed',1,null,null,created,created),...links,eventStatement(env,user,device,'book',booking.purpose,booking)]);return json(await view(env,user,device.id));
   }
   if(path==='/api/equipment/booking-action'){
-    const booking=await first(env,'SELECT * FROM equipment_bookings WHERE id=? AND device_id=?',identifier(input.booking_id),device.id);check(booking,'预约不存在或没有权限。',404);current(booking,input.booking_revision);check(booking.owner===user.id||access.role==='owner','只能处理自己的预约，或由负责人处理。',403);check(booking.status==='confirmed','预约已取消或完成，不覆盖历史。',409);const action=input.action,reason=text(input.reason,1000,'使用/取消说明',true).trim();check(['cancel','complete'].includes(action),'预约操作无效。');
+    const booking=await first(env,'SELECT * FROM equipment_bookings WHERE id=? AND device_id=?',identifier(input.booking_id),device.id);check(booking,'预约不存在或没有权限。',404);current(booking,input.booking_revision);check(booking.owner===user.id||access.role==='owner','只能处理自己的预约，或由负责人处理。',403);check(booking.status==='confirmed','预约已取消或完成，不覆盖历史。',409);const action=input.action,reason=text(input.reason,1000,'使用/取消说明',true).trim();
+    if(action==='start'||action==='return'){
+      check(!access.team&&booking.owner===user.id,'仅可登记本人本机预约的使用时间。',403);
+      const clock=Date.now();
+      const active=await first(env,`SELECT s.started_at,s.booking_id FROM local_booking_starts s
+        JOIN equipment_bookings b ON b.id=s.booking_id AND b.owner=s.owner
+        WHERE b.device_id=? AND b.status='confirmed'`,device.id);
+      const rev=booking.revision+1;
+      if(action==='start'){
+        check(previous.status==='available'&&!active,'设备已开始使用或不可用，请先核对台账。',409);
+        check(clock>=booking.starts_at&&clock<booking.ends_at,'请在预约时段内登记开始使用。',409);
+        check(device.revision<1200,'设备历史已达上限，请先导出台账。',409);
+        const updated={...booking,revision:rev,started_at:clock,updated_at:now()};
+        await env.DB.batch([...scopeGuard(env,user,access),...updateDevice(env,device,previous),
+          query(env,"UPDATE equipment_bookings SET revision=?,updated_at=? WHERE id=? AND owner=? AND revision=? AND status='confirmed'",
+            rev,updated.updated_at,booking.id,user.id,booking.revision),...guard(env),
+          query(env,'INSERT INTO local_booking_starts VALUES(?,?,?)',booking.id,user.id,clock),
+          eventStatement(env,user,device,'book',reason,updated)]);
+      }else{
+        check(active?.booking_id===booking.id&&clock>active.started_at,'尚未登记开始，或本机时间早于开始时间。',409);
+        check(clock-active.started_at<=7*86400000,'超过 7 天，请通过处理预约核实实际使用时间。');
+        const updated={...booking,revision:rev,status:'completed',updated_at:now(),started_at:active.started_at,
+          actual_start:active.started_at,actual_end:clock};
+        await env.DB.batch([...scopeGuard(env,user,access),...updateDevice(env,device,previous),
+          query(env,"UPDATE equipment_bookings SET status='completed',revision=?,actual_start=?,actual_end=?,updated_at=? WHERE id=? AND owner=? AND revision=? AND status='confirmed'",
+            rev,active.started_at,clock,updated.updated_at,booking.id,user.id,booking.revision),...guard(env),
+          eventStatement(env,user,device,'complete',reason,updated)]);
+      }
+      return json(await view(env,user,device.id));
+    }
+    check(['cancel','complete'].includes(action),'预约操作无效。');
     const changed={...booking,revision:booking.revision+1,updated_at:now(),status:action==='cancel'?'cancelled':'completed'};if(action==='complete'){const start=timestamp(input.actual_start),end=timestamp(input.actual_end);check(Date.now()>=booking.starts_at&&start<=Date.now()&&end<=Date.now()+60000&&end>start&&end-start<=7*86400000,'实际使用时间须已发生，结束晚于开始，且不超过 7 天；不是自动仪器测量。');changed.actual_start=start;changed.actual_end=end;}
     await env.DB.batch([...scopeGuard(env,user,access),...updateDevice(env,device,previous),query(env,'UPDATE equipment_bookings SET status=?,revision=?,actual_start=?,actual_end=?,updated_at=? WHERE id=? AND revision=?',changed.status,changed.revision,changed.actual_start,changed.actual_end,changed.updated_at,booking.id,booking.revision),...guard(env),eventStatement(env,user,device,action,reason,changed)]);return json(await view(env,user,device.id));
   }

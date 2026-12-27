@@ -31,6 +31,13 @@ test('Flow · 同名实验只看显式关联，空用途、拒绝旧版本、重
   const unlinked=await api('equipment/book',{id:device.id,revision:booked.revision,start:date(106),end:date(150)});
   assert.equal(unlinked.bookings.length,2);
   assert.equal(unlinked.bookings.filter(x=>x.entry_id).length,1);
+  const lot=await api('inventory/create',{code:'SIM-LOT-01',unit:'mL',quantity:'5',minimum:'1',name:'模拟试剂',manufacturer:'模拟厂家',catalogue:'SIM-CAT',lot:'SIM-L01'});
+  const use={id:lot.id,revision:1,action:'consume',quantity:'0.25',entry_id:b.id,entry_revision:b.revision,reason:'教学演练'};
+  await api('inventory/action',{...use,action:'add'},400);
+  await api('inventory/action',{...use,entry_revision:0},409);
+  const used=await api('inventory/action',use);
+  assert.equal(used.quantity,'4.75');assert.equal(used.events.at(-1).entry_id,b.id);
+  await api('inventory/action',use,409);
   const check=async()=>{
     const index=await api('flow/index');
     assert.equal(index.entries.filter(e=>e.title==='同名模拟').length,2);
@@ -40,6 +47,8 @@ test('Flow · 同名实验只看显式关联，空用途、拒绝旧版本、重
     assert.equal((await links(a.id)).bookings.length,0);
     const detail=await links(b.id);
     assert.equal(detail.entry.id,b.id);
+    assert.equal(detail.usage.length,1);assert.equal(detail.usage[0].quantity,'0.25');
+    assert.equal((await links(a.id)).usage.length,0);
     assert.deepEqual(detail.bookings.map(x=>x.id),[booked.bookings[0].id]);
     assert.equal(detail.bookings[0].ends_at-detail.bookings[0].starts_at,45*60000);
     assert.equal((await api('notebook/entry/'+a.id)).revision,a.revision);

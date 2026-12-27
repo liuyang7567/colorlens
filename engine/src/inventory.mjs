@@ -19,10 +19,10 @@ async function purchaseRow(env,user,id,write=false){const record=await first(env
 function insertLot(env,lot){return query(env,'INSERT INTO inventory_lots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',lot.id,lot.scope,lot.creator,lot.code,lot.unit,lot.quantity,lot.minimum,lot.metadata,lot.revision,lot.status,lot.created_at,lot.updated_at);}
 function updateLot(env,lot,previous){return [query(env,'UPDATE inventory_lots SET quantity=?,minimum=?,metadata=?,revision=?,status=?,updated_at=? WHERE id=? AND scope=? AND revision=?',lot.quantity,lot.minimum,lot.metadata,lot.revision,lot.status,lot.updated_at,lot.id,lot.scope,previous.revision),...guard(env)];}
 function updatePurchase(env,record,previous){return [query(env,'UPDATE purchase_requests SET received=?,status=?,revision=?,updated_at=? WHERE id=? AND revision=?',record.received,record.status,record.revision,record.updated_at,record.id,previous.revision),...guard(env)];}
-function lotEvent(env,user,lot,kind,delta,reason,purchaseId=null){return query(env,'INSERT INTO inventory_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',uid(),lot.id,user.id,user.display_name||user.username,lot.revision,kind,delta,lot.quantity,JSON.stringify({...lotSummary(lot),metadata:JSON.parse(lot.metadata)}),reason,purchaseId,now());}
+function lotEvent(env,user,lot,kind,delta,reason,purchaseId=null,eventId=uid()){return query(env,'INSERT INTO inventory_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',eventId,lot.id,user.id,user.display_name||user.username,lot.revision,kind,delta,lot.quantity,JSON.stringify({...lotSummary(lot),metadata:JSON.parse(lot.metadata)}),reason,purchaseId,now());}
 function purchaseEvent(env,user,record,kind,reason,relatedId=null){return query(env,'INSERT INTO purchase_events VALUES(?,?,?,?,?,?,?,?,?)',uid(),record.id,user.id,user.display_name||user.username,record.revision,kind,JSON.stringify({...requestSummary(record),related_id:relatedId}),reason,now());}
 async function lotView(env,user,id){
-  const {lot,access}=await lotRow(env,user,id),events=await rows(env,'SELECT id,owner,actor_name,revision,kind,delta,balance,data,reason,purchase_id,created_at FROM inventory_events WHERE lot_id=? ORDER BY revision',lot.id);
+  const {lot,access}=await lotRow(env,user,id),events=await rows(env,'SELECT e.*,l.entry_id FROM inventory_events e LEFT JOIN consumption_links l ON l.event_id=e.id AND l.owner=e.owner AND l.owner=? WHERE e.lot_id=? ORDER BY e.revision',user.id,lot.id);
   return {...lotSummary(lot),...JSON.parse(lot.metadata),workspace:workspaceName(access),team_id:access.team?.id??null,role:access.role,events:events.map(event=>({...event,delta:amount(event.delta),balance:amount(event.balance),data:JSON.parse(event.data)})),receipts:(await rows(env,'SELECT id,purchase_id,reference,quantity,created_at FROM inventory_receipts WHERE lot_id=? ORDER BY created_at',lot.id)).map(item=>({...item,quantity:amount(item.quantity)}))};
 }
 async function purchaseView(env,user,id){
@@ -68,7 +68,15 @@ export async function inventoryRoute(env,user,path,payload){
     else if(action==='edit'){lot.metadata=JSON.stringify(metadata(input,JSON.parse(previous.metadata)));lot.minimum=quantity(input.minimum??'0',previous.unit);}
     else if(action==='retire'){check(previous.quantity===0,'余量须为零才能归档；请先记录实际领用、报废或盘点。');lot.status='archived';}
     else{if(action==='consume')check(alerts(previous).expiry!=='expired','登记有效期已过，不允许作为正常领用；可记录报废或核对标签。');const value=quantity(input.quantity,previous.unit);check(action==='correct'||value>0,'变化量须大于零。');lot.quantity=action==='correct'?value:previous.quantity+(['consume','dispose'].includes(action)?-value:value);check(lot.quantity>=0&&lot.quantity<=maximumQuantity,'变化量超出余量或数量上限。');check(lot.quantity!==previous.quantity,'数量没有改变。');}
-    await env.DB.batch([...scopeGuard(env,user,access),...updateLot(env,lot,previous),lotEvent(env,user,lot,action,lot.quantity-previous.quantity,reason)]);return json(await lotView(env,user,lot.id));
+    const eventId=uid(),links=[];
+    if(input.entry_id!=null&&input.entry_id!==''){
+      check(action==='consume'&&!access.team,'只能把私人库存的领用关联到实验。');
+      const entry=await first(env,'SELECT id,doc,revision FROM entries WHERE owner=? AND id=?',user.id,identifier(input.entry_id));
+      check(entry&&!JSON.parse(entry.doc).deleted,'实验已移除或无权关联。',404);
+      check(entry.revision===input.entry_revision,'实验已更新，请重新选择后领用。',409);
+      links.push(query(env,'INSERT INTO consumption_links SELECT ?,owner,id,revision FROM entries WHERE owner=? AND id=? AND revision=?',eventId,user.id,entry.id,entry.revision),...guard(env));
+    }
+    await env.DB.batch([...scopeGuard(env,user,access),...updateLot(env,lot,previous),lotEvent(env,user,lot,action,lot.quantity-previous.quantity,reason,null,eventId),...links]);return json(await lotView(env,user,lot.id));
   }
   if(path==='/api/inventory/purchase-create'){
     check(input.team_id!==undefined&&input.team_id!==null,'采购申请须属于团队。');const access=await scope(env,user,input.team_id,true);check(access.role==='editor','本阶段由团队编辑者申请、负责人独立审批，不支持负责人自批或代申请。',403);check(input.consent===true,'请确认向整个团队提交采购资料和预计总额。');check(units.includes(input.unit),'采购单位无效。');const total=quantity(input.quantity,input.unit);check(total>0,'采购数量须大于零。');const reason=text(input.reason,2000,'采购原因',true).trim(),created=now(),record={id:uid(),team_id:access.team.id,creator:user.id,doc:JSON.stringify({name:identityText(input.name,120,'品名',true),manufacturer:identityText(input.manufacturer,200,'厂家'),catalogue:identityText(input.catalogue,100,'货号'),supplier:identityText(input.supplier,200,'供应商'),justification:reason,notes:text(input.notes??'',4000,'采购备注')}),unit:input.unit,quantity:total,received:0,estimated_cents:money(input.estimated_total),status:'pending',revision:1,created_at:created,updated_at:created};
