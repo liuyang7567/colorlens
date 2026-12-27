@@ -6,11 +6,12 @@ import {fitPhotoRegistration,projectPhotoRegion} from './photo-comparison.mjs';
 import {deltaE} from './photo.mjs';
 import {photoSampleSelection} from './photo-samples.mjs';
 import {detail,editable,save,create,fileRow} from './notebook.mjs';
-import {analyzeInstrument,instrumentDemo} from './instrument.mjs';
+import {instrumentDemo} from './instrument.mjs';
+import {analyzeInstrument,prepareElisa,prepareQpcr} from './instrument-input.mjs';
 import {analyzeQpcr,qpcrAssay,qpcrDemo} from './qpcr.mjs';
 import {analyzeElisa,elisaDemo} from './elisa.mjs';
 const assays=[...referenceAssays,qpcrAssay];
-const calculate=payload=>payload.assay_id==='qpcr'?analyzeQpcr(payload):payload.quantification==='elisa'?analyzeElisa(payload,assays):analyzeInstrument(payload,assays);
+const calculate=payload=>payload.assay_id==='qpcr'?analyzeQpcr(prepareQpcr(payload)):payload.quantification==='elisa'?analyzeElisa(prepareElisa(payload),assays):analyzeInstrument(payload,assays);
 export {assays};
 
 function validatePhotoRow(row) {
@@ -103,8 +104,8 @@ export async function analysisRoute(env,user,path,payload) {
   if (path==='/api/instrument/demo') return json(payload.assay_id==='qpcr'?qpcrDemo(payload.input_type):payload.quantification==='elisa'?elisaDemo(payload.assay_id):instrumentDemo(assays.find(item=>item.id===payload.assay_id)));
   if (path==='/api/instrument/analyze') return json(calculate(payload));
   check(['/api/instrument/export','/api/analysis/photo'].includes(path),'接口不存在。',404);
-  const computedResult=path==='/api/instrument/export'&&(payload.assay_id==='qpcr'||payload.quantification==='elisa')?calculate(payload):null;
-  if(computedResult)check(new TextEncoder().encode(JSON.stringify({result:computedResult,input:payload})).length<440000,'定量输入与结果快照过大，请分批分析后保存。');
+  const computedResult=path==='/api/instrument/export'?calculate(payload):null;
+  if(computedResult&&(payload.assay_id==='qpcr'||payload.quantification==='elisa'))check(new TextEncoder().encode(JSON.stringify({result:computedResult,input:payload})).length<440000,'定量输入与结果快照过大，请分批分析后保存。');
   const saveId=path==='/api/analysis/photo'?payload.save_id:undefined;
   if(saveId!==undefined)check(typeof saveId==='string'&&/^[a-f0-9]{32}$/.test(saveId)&&payload.entry_id,'快照保存编号无效。');
   let entry=payload.entry_id?await detail(env,user,payload.entry_id):await create(env,user,{title:payload.experiment?.name||'仪器分析',tags:payload.simulated?['模拟数据']:[]});
@@ -123,7 +124,7 @@ export async function analysisRoute(env,user,path,payload) {
   experiment.name ||= entry.data.title;
   let result,input,original=null,annotated=null,reference=null;
   if (path==='/api/instrument/export') {
-    result=computedResult||calculate(payload);
+    result=computedResult;
     input={};
     const fields=payload.assay_id==='qpcr'?['csv','assay_id','method','input_type','target_gene','reference_gene','control_group','calibration','replicate_kind','target_efficiency','reference_efficiency','standards_csv','quantity_unit','assumptions_confirmed','simulated','filename']:['csv','assay_id','wavelength','reference_wavelength','unit','subtract_blank','simulated','filename'];
     for (const key of fields) input[key]=payload[key]??null;

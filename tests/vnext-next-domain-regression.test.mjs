@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import referenceAssays from '../engine/src/assays.json' with {type:'json'};
-import {analyzeInstrument} from '../engine/src/instrument.mjs';
+import {analyzeInstrument} from '../engine/src/instrument-input.mjs';
 import {candidateList} from '../engine/src/plate-review.mjs';
 import {openWorkspace,verifySnapshot} from '../shell/workspace.mjs';
 

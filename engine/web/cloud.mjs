@@ -1,3 +1,4 @@
+import {previewValues} from './value-import.mjs';
 import {request,uploadFile,getBytes,saveBlob,sha,unbase64} from './transport.mjs';
 import {mountActionDialog} from './action-dialog.mjs';
 import {downloadAnalysis,downloadNotebook,importBackup} from './archives.mjs';
@@ -7,7 +8,7 @@ import {inspectImageFormat} from '../src/image-format.mjs';
 import {planDecode,uncertain} from '../src/color-profile.mjs';
 import {fitPhotoRegistration,projectPhotoRegion,transformPoint} from '../src/photo-comparison.mjs';
 import {photoSampleSelection} from '../src/photo-samples.mjs';
-import {parseCsv} from '../src/instrument.mjs';
+import {parseCsv} from '../src/instrument-input.mjs';
 import {motionButton,mountMotionSettings} from './motion.mjs';
 import {mountAnalysisView} from './analysis-view.mjs';
 import {mountSnapshotLibrary} from './snapshot-library.mjs';
@@ -353,7 +354,7 @@ function switchPhotoSession(lesson) {
   ({asset,referenceAsset}=next);
   inLesson=lesson;
 }
-window.ColorLensCloud={ready,api:cloudApi,download,notebookDataMatches,mountChartInspection,switchPhotoSession};
+window.ColorLensCloud={previewValues,ready,api:cloudApi,download,notebookDataMatches,mountChartInspection,switchPhotoSession};
 
 document.addEventListener('DOMContentLoaded',()=>{
   document.querySelector('.topbar-right').prepend(motionButton());

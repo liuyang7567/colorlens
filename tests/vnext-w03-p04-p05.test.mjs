@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import referenceAssays from '../engine/src/assays.json' with {type:'json'};
-import {analyzeInstrument,parseCsv} from '../engine/src/instrument.mjs';
+import {analyzeInstrument,parseCsv} from '../engine/src/instrument-input.mjs';
 import {analyzeElisa,elisaDemo} from '../engine/src/elisa.mjs';
 import {analyzeQpcr,qpcrDemo} from '../engine/src/qpcr.mjs';
 

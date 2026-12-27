@@ -230,17 +230,18 @@ byId("instrument-import").onclick = () => byId("instrument-file").click();
 byId("instrument-file").onchange = async (event) => {
   const file = event.target.files[0];
   if (!file) return;
-  if (file.size > 2_000_000) return toast("请选择 2 MB 以内的 CSV。", true);
-  byId("instrument-csv").value = await file.text();
-  byId("instrument-unit").value = "";
-  state.instrumentFilename = file.name;
-  byId("instrument-filename").textContent = file.name;
-  instrumentSimulatedLocked = false;
-  byId("instrument-simulated").checked = false;
-  byId("instrument-source-badge").textContent = "用户导入 · 请确认数据类型";
-  renderPath();
-  invalidateInstrument();
   event.target.value = "";
+  await window.ColorLensCloud.previewValues(file,"OD",(text,name,simulated)=>{
+    byId("instrument-csv").value = text;
+    byId("instrument-unit").value = "";
+    state.instrumentFilename = name;
+    byId("instrument-filename").textContent = name;
+    instrumentSimulatedLocked = simulated;
+    byId("instrument-simulated").checked = simulated;
+    byId("instrument-source-badge").textContent = simulated ? "模拟读数" : "用户导入 · 已核对表格";
+    renderPath();
+    invalidateInstrument();
+  });
 };
 byId("instrument-template").onclick = () => {
   const text = "\ufeffsample_id,role,well,od,reference_od,standard_concentration\nBlank,blank,A1,0.08,,\nSample-A,sample,A2,0.42,,\nSample-A,sample,A3,0.435,,\nSTD-1,standard,B1,0.6,,25\n";

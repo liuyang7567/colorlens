@@ -1,15 +1,10 @@
 import {check,text} from './common.mjs';
 export const instrumentNotice='仅整理用户提供的仪器读数与重复孔统计；未计算浓度、细胞活率、抑制率或酶活性。标准品浓度为用户输入，未拟合校准曲线。';
-function detectDelimiter(raw) {
-  const header=String(raw).replace(/^\uFEFF/,'').split(/\r?\n/,1)[0]||'';
-  return (header.match(/\t/g)||[]).length>(header.match(/,/g)||[]).length?'\t':',';
-}
-export function parseCsv(raw,requiredColumns=['sample_id','role','od'],delimiter=null) {
+export function parseCsv(raw,requiredColumns=['sample_id','role','od'],delimiter=',') {
   check(typeof raw==='string' && raw.trim() && new TextEncoder().encode(raw).length<=2000000,'请提供 2 MB 以内的 CSV。');
   const records=[];
   let row=[], field='', quoted=false, closed=false;
   const source=raw.replace(/^\uFEFF/,'');
-  const separator=delimiter??detectDelimiter(source);
   for (let index=0;index<source.length;index++) {
     const character=source[index];
     if (quoted) {
@@ -17,9 +12,9 @@ export function parseCsv(raw,requiredColumns=['sample_id','role','od'],delimiter
       else if (character==='"') { quoted=false; closed=true; }
       else field+=character;
     } else if (character==='"') { check(!field && !closed,'CSV 引号位置错误。'); quoted=true; }
-    else if (character===separator || character==='\n' || character==='\r') {
+    else if (character===delimiter || character==='\n' || character==='\r') {
       row.push(field); field=''; closed=false;
-      if (character!==separator) {
+      if (character!==delimiter) {
         if (character==='\r' && source[index+1]==='\n') index++;
         if (row.some(value=>value.trim())) records.push(row);
         row=[];
@@ -30,7 +25,7 @@ export function parseCsv(raw,requiredColumns=['sample_id','role','od'],delimiter
   check(!quoted,'CSV 引号未闭合。');
   row.push(field);
   if (row.some(value=>value.trim())) records.push(row);
-  const header=(records.shift()||[]).map(value=>value.trim());
+  const header=records.shift()||[];
   check(requiredColumns.every(key=>header.includes(key)) && new Set(header).size===header.length,'CSV 至少需要 '+requiredColumns.join('、')+' 列，列名不能重复。');
   check(records.length>0 && records.length<=2048,'读数条数需为 1–2048。');
   return records.map((record,index)=>{check(record.length===header.length,`CSV 第 ${index+2} 行列数不匹配。`);return Object.fromEntries(header.map((key,position)=>[key,record[position]]));});
@@ -56,9 +51,9 @@ export function analyzeInstrument(payload,assays) {
     const sampleId=text(item.sample_id,80,'样本名',true).trim();
     const role=item.role.trim().toLowerCase();
     check(['blank','standard','sample','control'].includes(role),'role 需为 blank / standard / sample / control。');
-    const well=(item.well||'').trim().slice(0,30),wellKey=well.toUpperCase();
-    check(!well || !wells.has(wellKey),'孔位重复，请分开不同板次导入。');
-    if (well) wells.add(wellKey);
+    const well=(item.well||'').trim().slice(0,30);
+    check(!well || !wells.has(well),'孔位重复，请分开不同板次导入。');
+    if (well) wells.add(well);
     const concentration=numeric(item.standard_concentration,'标准品浓度',true);
     check(role!=='standard' || concentration!==null && concentration>=0,'标准品需填写非负已知浓度。');
     const identity=JSON.stringify([role,concentration]);
