@@ -32,10 +32,50 @@ async function view(env,user,id){
     linked_notes:await rows(env,`SELECT entries.id,json_extract(entries.doc,'$.data.title') AS title,json_extract(entries.doc,'$.deleted') AS deleted
       FROM sample_links JOIN entries ON entries.id=entry_id WHERE sample_id=? AND sample_links.owner=? AND entries.owner=? AND active=1 ORDER BY sample_links.created_at`,id,user.id,user.id)};
 }
+// Revalidate the complete plan inside a serialized workspace request before changing any slot.
+async function moveBatch(env,user,input,commit){
+  const access=await scope(env,user,input.team_id,true);
+  check(!access.team,'批量移位仅用于本机个人台账。',403);
+  const reason=text(input.reason,800,'移位原因',true).trim();
+  check(Array.isArray(input.moves)&&input.moves.length>=1&&input.moves.length<=48,'每批请选择 1 到 48 管。');
+  const ids=new Set(),targets=new Set(),plan=[],time=now();
+  for(const move of input.moves){
+    const id=identifier(move?.id);
+    check(!ids.has(id),'同一管不能重复选择。');ids.add(id);
+    const previous=await first(env,'SELECT * FROM lab_samples WHERE id=? AND scope=?',id,access.key);
+    check(previous&&previous.status==='active','所选样本不存在、已归档或不属于本机台账。',409);
+    current(previous,move.revision);
+    const target=await placement(env,access,identifier(move.box_id),move.slot);
+    const key=target.box_id+'/'+target.slot;
+    check(!targets.has(key),'多管指向同一盒位，请检查目标孔。',409);targets.add(key);
+    check(previous.box_id!==target.box_id||previous.slot!==target.slot,previous.code+' 的位置没有改变。');
+    plan.push({previous,sample:{...previous,...target,revision:previous.revision+1,updated_at:time}});
+  }
+  for(const {sample} of plan){
+    const occupant=await first(env,'SELECT id FROM lab_samples WHERE box_id=? AND slot=?',sample.box_id,sample.slot);
+    check(!occupant||ids.has(occupant.id),sample.slot+' 已被其他样本占用，本批未移位。',409);
+  }
+  const moves=plan.map(({previous,sample})=>({id:previous.id,revision:previous.revision,
+    from_box:previous.box_id,from_slot:previous.slot,box_id:sample.box_id,slot:sample.slot}));
+  const key=JSON.stringify({moves,reason});
+  if(!commit)return json({moves,key});
+  check(input.key===key,'移位清单已变化，请重新预览。',409);
+  const statements=[...scopeGuard(env,user,access)];
+  // Temporarily vacate only the selected slots inside the same transaction, allowing swaps.
+  for(const {previous} of plan)statements.push(
+    query(env,"UPDATE lab_samples SET box_id=NULL,slot=NULL WHERE id=? AND scope=? AND revision=? AND status='active'",
+      previous.id,access.key,previous.revision),...guard(env));
+  const batch=uid().slice(0,10);
+  for(const {previous,sample} of plan)statements.push(...updateStatements(env,sample,previous),
+    eventStatement(env,user,sample,'move',0,'批量移位 '+batch+' · '+reason,null,previous));
+  await env.DB.batch(statements);
+  return json({moves,batch});
+}
 export async function samplesRoute(env,user,path,payload){
   const input=payload??{};
   if(path==='/api/samples')return json({units,kinds,workspaces:[{team_id:null,name:'我的私有样本',role:'owner'},...(await rows(env,`SELECT teams.id AS team_id,teams.name,team_members.role FROM teams JOIN team_members ON team_id=teams.id
     JOIN users founder ON founder.id=teams.owner WHERE user_id=? AND founder.disabled=0 ORDER BY teams.created_at DESC`,user.id))]});
+  if(path==='/api/samples/move-preview'||path==='/api/samples/move-batch')return moveBatch(env,user,input,path.endsWith('/move-batch'));
   if(path==='/api/samples/list'){
     const access=await scope(env,user,input.team_id),search=text(input.q??'',200,'搜索词').trim(),status=input.status??'active';check(['active','archived','all'].includes(status),'筛选状态无效。');
     const samples=await rows(env,`SELECT id,code,unit,quantity,parent_id,box_id,slot,revision,status,json_extract(metadata,'$.name') AS name,json_extract(metadata,'$.kind') AS kind FROM lab_samples
