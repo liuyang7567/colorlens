@@ -261,3 +261,5 @@ html[data-workbench-theme] :is(.dialog-description,#export-dialog>p){font-size:1
 html[data-workbench-theme] :is(.export-file-list span,#note-history-list .note-history-row small){font-size:11px;line-height:1.5;color:var(--muted)}
 html[data-workbench-theme] .export-file-list span{background:var(--st-soft,var(--paper))}
 html[data-workbench-theme=light] body .sidebar .workbench-nav-group>summary,html[data-workbench-theme=light] body .sidebar .flow-recent>summary{color:#173a4b}
+
+html[data-workbench-theme] .instrument-chart .chart-title span{color:var(--muted);font-size:12px}

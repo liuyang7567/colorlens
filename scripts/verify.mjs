@@ -12,12 +12,14 @@ const file=path.resolve(process.argv[2]||path.join(root,defaultOutput,'win-unpac
 if(!fs.existsSync(file))throw Error('ASAR not found: '+file);
 const entries=asar.listPackage(file).map(name=>name.slice(1)).filter(name=>!asar.statFile(file,name).files);
 const escape=pattern=>pattern.replace(/[.+^${}()|[\]\\]/g,'\\$&');
-const allowed=(pkg.build?.files||[]).map(pattern=>new RegExp('^'+escape(pattern).replace(/\*\*/g,'.*').replace(/\*/g,'[^/]*')+'$'));
+const globToRegExp=pattern=>new RegExp('^'+escape(pattern).replace(/\*\*/g,'__STARSTAR__').replace(/\*/g,'[^/]*').replaceAll('__STARSTAR__','.*')+'$');
+const allowed=(pkg.build?.files||[]).map(globToRegExp);
 const forbidden=/(^|\/)(?:tests?|evidence|scratch|node_modules|\.git)(?:\/|$)|\.(?:sqlite(?:-wal|-shm)?|db|log|env|pem|key)$/i;
 const manifest={};
 let metadata=null;
-for(const name of entries){
-  const bytes=asar.extractFile(file,name);
+for(const rawName of entries){
+  const name=rawName.replaceAll("\\",'/');
+  const bytes=asar.extractFile(file,rawName);
   if(name==='package.json'){
     const data=JSON.parse(bytes);
     if(['name','version','main'].some(key=>data[key]!==pkg[key]))throw Error('package.json metadata changed: '+name);
@@ -29,7 +31,7 @@ for(const name of entries){
     const disk=path.join(root,name);
     if(!fs.existsSync(disk)||!bytes.equals(fs.readFileSync(disk)))throw Error('File changed or missing in worktree: '+name);
   }
-  manifest[name.replaceAll('\\','/')]=createHash('sha256').update(bytes).digest('hex');
+  manifest[name]=createHash('sha256').update(bytes).digest('hex');
 }
 if(!metadata)throw Error('package.json missing from ASAR');
 const required=['package.json','shell/main.cjs','shell/preload.cjs','bundle/index.html','bundle/studio-flow.js','bundle/studio-flow.css',
