@@ -1,0 +1,159 @@
+/* Only the note list and its native dialog use these styles. */
+.assay-notes-list,
+.assay-notes-dialog {
+  color:var(--ink);
+  font-size:14px;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.assay-notes-list {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+  gap:6px;
+  margin:8px 0 16px;
+  padding:4px;
+  max-height:230px;
+  overflow:auto;
+}
+.assay-notes-list:empty {display:none}
+.assay-notes-list .an-row {
+  min-width:0;
+  display:grid;
+  gap:2px;
+  padding:10px 14px;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:12px;
+  text-align:left;
+  color:var(--ink);
+  cursor:pointer;
+}
+.assay-notes-list .an-row strong {
+  font-size:14px;
+  font-weight:600;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.assay-notes-list .an-row small,
+:is(.assay-notes-list,.assay-notes-dialog) .an-sub {
+  color:var(--muted);
+  font-size:13px;
+  margin:0;
+  line-height:1.55;
+}
+html[data-workbench-theme] dialog.assay-notes-dialog {
+  width:min(680px,94vw);
+  max-height:90vh;
+  padding:0;
+  border-radius:18px;
+  border:1px solid var(--line);
+  background:var(--paper);
+  color:var(--ink);
+  box-shadow:0 24px 90px #051a3540;
+  overflow:auto;
+}
+.assay-notes-dialog[open] {display:flex;flex-direction:column}
+.assay-notes-dialog::backdrop {background:rgb(9 27 42 / 42%)}
+.assay-notes-dialog [hidden] {display:none!important}
+.assay-notes-dialog :is(.an-head,.an-actions) {
+  display:flex;
+  gap:10px;
+  align-items:center;
+  justify-content:space-between;
+  padding:16px 22px;
+}
+.assay-notes-dialog .an-head {border-bottom:1px solid var(--line)}
+.assay-notes-dialog .an-head>div {min-width:0}
+.assay-notes-dialog .an-head h2 {
+  font-size:20px;
+  line-height:1.35;
+  font-weight:650;
+  color:var(--ink);
+  margin:0 0 4px;
+  max-height:3em;
+  overflow:auto;
+}
+.assay-notes-dialog .an-head .an-sub {max-height:3.2em;overflow:auto}
+.assay-notes-dialog .an-actions {
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  padding-block:12px;
+  border-top:1px solid var(--line);
+}
+.assay-notes-dialog .an-actions:empty,.assay-notes-dialog .an-status:empty {display:none}
+.assay-notes-dialog .an-body {
+  min-height:0;
+  padding:18px 22px;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.assay-notes-dialog :is(.an-form,.an-grid,.an-sources,.an-field) {display:grid;min-width:0;gap:14px}
+.assay-notes-dialog .an-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.assay-notes-dialog .an-grid+.an-grid {border-top:1px solid var(--line);padding-top:14px}
+.assay-notes-dialog .an-sources {gap:6px}
+.assay-notes-dialog .an-sources p+label {margin-top:6px}
+.assay-notes-dialog .an-field {gap:5px;font-size:13px;font-weight:550;color:var(--ink)}
+.assay-notes-dialog .an-field :is(input,select,textarea) {
+  box-sizing:border-box;
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--field,var(--bg));
+  color:var(--ink);
+  font:inherit;
+  font-weight:400;
+  font-size:14px;
+  padding:8px 10px;
+  min-height:38px;
+  text-overflow:ellipsis;
+}
+.assay-notes-dialog .an-field textarea {resize:vertical}
+.assay-notes-dialog .an-field :is(input,textarea)::placeholder {color:var(--muted)}
+.assay-notes-dialog .an-field select {cursor:pointer}
+.assay-notes-dialog .an-values {
+  display:grid;
+  grid-template-columns:minmax(5em,auto) minmax(0,1fr);
+  gap:10px 20px;
+  margin:0;
+}
+.assay-notes-dialog .an-values dt {color:var(--muted)}
+.assay-notes-dialog .an-values dd {margin:0;white-space:pre-wrap}
+.assay-notes-dialog .an-history {margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
+.assay-notes-dialog .an-history summary {cursor:pointer;color:var(--green)}
+.assay-notes-dialog .an-history button {display:block;text-align:left;white-space:normal;margin-top:8px}
+.assay-notes-dialog .an-status {font-size:13px;color:var(--green);padding:6px 22px 10px;margin:0}
+.assay-notes-dialog .an-error {color:#a53624}
+:is(.assay-notes-dialog,.assay-notes-list) .an-button {
+  flex-shrink:0;
+  font:inherit;
+  color:var(--ink);
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--paper);
+  min-height:36px;
+  padding:6px 14px;
+  cursor:pointer;
+}
+:is(.assay-notes-dialog,.assay-notes-list) :is(.an-button,.an-row):enabled:hover {
+  color:var(--green);
+  border-color:var(--green);
+  background:var(--soft);
+}
+.assay-notes-dialog .an-button:disabled {opacity:.55;cursor:wait}
+.assay-notes-dialog .an-primary {color:var(--paper);background:var(--green);border-color:var(--green);font-weight:600}
+:is(.assay-notes-dialog,.assay-notes-list) :is(button,summary,input,textarea,select):focus-visible {
+  outline:2px solid var(--green);
+  outline-offset:2px;
+}
+html[data-workbench-theme=dark] .assay-notes-dialog {color-scheme:dark}
+html[data-workbench-theme=dark] .assay-notes-dialog .an-error {color:#ffa696}
+@media(max-width:560px) {
+  .assay-notes-dialog .an-grid {grid-template-columns:minmax(0,1fr)}
+  .assay-notes-dialog :is(.an-head,.an-body,.an-actions,.an-status) {padding-inline:14px}
+  .assay-notes-dialog .an-values {gap:8px 12px}
+}
