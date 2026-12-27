@@ -1,0 +1,245 @@
+// Run with the unpacked Electron executable. Only generated records in a fresh profile.
+const {start,root,exe,sleep}=require('./window.cjs');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const out=fs.mkdtempSync(path.join(__dirname,'flow-')),profile=path.join(out,'profile');
+const digest=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+const log={version:require('../../package.json').version,mode:'synthetic / offline',steps:[],layout:[],external:[],errors:[],ok:false};
+const save=()=>fs.writeFileSync(path.join(out,'flow.json'),JSON.stringify(log,null,2));
+function step(s){log.steps.push(s);save();console.log(s)}
+async function run(){
+ console.log(out);
+ log.exe=digest(exe);if(process.env.CL_FLOW_DEV!=='1')log.asar=digest(path.join(path.dirname(exe),'resources/app.asar'));
+ const {openWorkspace}=await import('../../shell/workspace.mjs');
+ const db=path.join(profile,'Lab','workspace.sqlite');fs.mkdirSync(path.dirname(db),{recursive:true});
+ let ws=openWorkspace(db);
+ const api=async(route,payload)=>{
+   const r=await ws.handle(new Request('colorlens://local/api/'+route,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{}));
+   const data=await r.json();assert.equal(r.status,200,route+' '+(data.error||''));return data;
+ };
+ const make=()=>api('notebook/create',{data:{title:'第 4 周 · 表型随访与留样',body:'模拟材料，仅用于联动验收。',date:'2026-12-23',kind:'research',tags:['模拟数据']}});
+ const a=await make(),b=await make();
+ const createProject=async(title,e)=>{
+   const {project}=await api('project-workbench/project/create',{title,stage:'active',objective:'测试数据',plan:'',tags:['模拟数据']});
+   return (await api('project-workbench/project/link-entry',{project_id:project.id,revision:project.revision,entry_id:e.id,action:'link'})).project;
+ };
+ const alpha=await createProject('活动节律 · 对照',a),beta=await createProject('表型观察 · 随访',b);
+ for(const label of ['M-07','M-12','M-15'])await api('project-workbench/individual/create',{project_id:beta.id,project_revision:beta.revision,label,species:'模拟个体',group_name:'观察组',metadata:{}});
+ const box=await api('samples/box-create',{freezer:'F-01',rack:'第 2 层',name:'BX-01',storage_condition:'模拟库',rows:8,columns:12});
+ const makeTube=(code,slot)=>api('samples/create',{code,unit:'支',quantity:'1',kind:'其他',name:'模拟留样',box_id:box.id,slot});
+ const tube1=await makeTube('SIM-A','A1'),tube2=await makeTube('SIM-B','A2');
+ const s=await api('samples/create',{code:'S017',unit:'µL',quantity:'240',kind:'血清/血浆',name:'模拟样本',origin:'隔离模拟',batch:'SIM',box_id:box.id,slot:'D6'});
+ await api('samples/link',{id:s.id,revision:s.revision,entry_id:b.id,active:true});
+ const {review}=await api('plate-review/save',{entry_id:b.id,entry_revision:b.revision,plate_label:'PL-01',source_kind:'manual',source_label:'隔离测试',
+ raw_input:{source:'模拟'},candidate_wells:[{candidate_id:'sim-1',well:'D5',sample_id:s.id,raw_value:'0.42',parsed_value:0.42},{candidate_id:'sim-2',well:'E6',sample_id:'模拟参考',raw_value:'0.51',parsed_value:0.51}],
+ confirmed_wells:[{candidate_id:'sim-1',status:'confirmed',note:''},{candidate_id:'sim-2',status:'pending',note:''}],manual_corrections:[],reason:'教学示例'});
+ const device=await api('equipment/create',{code:'EQ-07',name:'模拟台位',location:'教学区'});
+ const lot=await api('inventory/create',{code:'INV-7',name:'教学试剂',lot:'A-01',manufacturer:'模拟厂家',catalogue:'T01',quantity:'5',unit:'mL',minimum:'1'});
+ const mins=n=>new Date(Date.now()+60000*n).toISOString();
+ await api('equipment/book',{id:device.id,revision:1,entry_id:b.id,entry_revision:b.revision,start:mins(-1),end:mins(75)});
+ await ws.close();step('2 projects / 2 identical entry titles / 3 individuals / plate / sample / local booking');
+ for(let round=1;round<=2;round++){
+  const app=await start(out,profile),{p}=app;
+  const wait=(expr,arg)=>p.waitForFunction(expr,arg,{timeout:6500});
+  const shot=async name=>{await sleep(250);await p.screenshot({path:path.join(out,name+'.png'),scale:'css'})};
+  const click=s=>p.locator(s).first().click({timeout:4300});
+  const view=v=>wait(v=>document.documentElement.dataset.workspaceView===v,v);
+  const identity=id=>wait(id=>document.getElementById('flow-select').dataset.entryId===id,id);
+  try{
+   await app.ctx.setOffline(true);await p.setViewportSize({width:1440,height:900});await view('notebook');
+   if(round===1){
+    assert.equal(await p.locator('details[data-group]').count(),5);
+    assert.equal(await p.locator('.flow-recent').evaluate(e=>e.open),false);
+    await shot('01-home');
+    await p.keyboard.press('Control+k');await click('#flow-projects [data-project-id="'+alpha.id+'"]');
+    await click('#flow-entries [data-entry-id="'+a.id+'"]');await identity(a.id);
+    await click('#flow-select');await p.fill('#flow-query','表型观察');
+    await click('#flow-projects [data-project-id="'+beta.id+'"]');
+    await shot('02-selector');
+    assert.equal(await p.locator('#flow-entries button').count(),1);
+    await click('#flow-entries [data-entry-id="'+b.id+'"]');await identity(b.id);
+    await wait(id=>document.getElementById('flow-select').dataset.projectId===id,beta.id);
+    await p.fill('#note-title','第 4 周 · 随访与留样复核');
+    await wait(()=>document.getElementById('flow-status').dataset.phase==='pending');
+    await click('#note-save-now');await wait(()=>document.getElementById('flow-status').dataset.phase==='saved');
+    step('Ctrl K, filter, switch identical titles, verify pending and saved state on B');
+    await click('#nav-subjects');await view('project-workbench');
+    await wait(()=>document.getElementById('pwb-individual-count').textContent==='3');
+    await click('#pwb-observe');await p.waitForSelector('.obs-person');
+    assert.equal(await p.inputValue('.obs-entry'),b.id);
+    assert.equal(await p.locator('.obs-person input:checked').count(),0);
+    await p.fill('.obs-time','2026-12-20T08:45');
+    await p.check('.obs-all');
+    for(const [i,status] of ['normal','abnormal','unobserved'].entries()){
+     await p.locator('.obs-person').nth(i).locator('input[value="'+status+'"]').check();
+    }
+    await p.locator('.obs-description:visible').fill('模拟偏差，待复核');
+    await shot('03-observation');await click('.obs-save');await p.waitForSelector('.obs-save',{state:'hidden',timeout:4500});
+    await wait(()=>document.getElementById('pwb-event-count').textContent==='3');
+    await click('#pwb-event-list .project-workbench-list-item button');
+    await p.waitForSelector('.obs-person');assert.equal(await p.locator('.obs-person').count(),1);
+    await p.fill('.obs-person .obs-field:not(.obs-description)','单条复核');
+    await click('.obs-save');await p.waitForSelector('.obs-save',{state:'hidden',timeout:4800});
+    await wait(()=>document.querySelector('#pwb-event-list').innerText.includes('单条复核'));
+    step('One observation corrected with the original identity and no duplicate');
+    step('Batch: none prechecked, normal, abnormal, unobserved on B');
+    await click('.flow-tabs [data-section="review"]');
+    await p.check('#pwb-review-entries input[value="'+b.id+'"]');
+    assert.equal(await p.locator('#pwb-review-entries input').count(),1);
+    for(const control of await p.locator('#pwb-review-individuals input,#pwb-review-events input').all())await control.check();
+    await click('#pwb-review-preview');
+    await p.waitForSelector('#pwb-review-save:enabled');
+    assert.match(await p.innerText('#pwb-review-preview-output'),/未观察 1/);
+    await p.locator('#pwb-review-events input').first().uncheck();
+    assert(await p.isDisabled('#pwb-review-save'));
+    await p.locator('#pwb-review-events input').first().check();
+    await click('#pwb-review-preview');await click('#pwb-review-save:enabled');
+    await wait(()=>document.getElementById('pwb-review-state').textContent.includes('版本 1'));
+    assert.match(await p.innerText('#pwb-review-events'),/08:45/);
+    await p.locator('#pwb-review-preview-output').evaluate(n=>n.scrollIntoView({block:'center'}));
+    await shot('04-review');
+    await click('#pwb-history summary');
+    await wait(()=>document.querySelector('#pwb-history-output .review-totals'));
+    assert.match(await p.innerText('#pwb-history-output'),/异常 1/);
+    await click('.flow-tabs [data-section="overview"]');step('Offline review, source selection invalidation, save, version readback');
+    await click('.flow-tabs [data-section="subjects"]');
+    await p.fill('#pwb-individual-label','未提交的模拟代号');
+    const person=await p.locator('#pwb-event-individual option').nth(1).getAttribute('value');
+    await p.selectOption('#pwb-event-individual',person);
+    await p.selectOption('#pwb-event-kind','custom');
+    await p.fill('#pwb-event-actual','2026-12-21T10:15');
+    await p.fill('#pwb-event-note','模拟记录文本');
+    await click('#pwb-event-save');
+    await wait(()=>document.getElementById('pwb-event-count').textContent==='4');
+    assert.equal(await p.inputValue('#pwb-individual-label'),'未提交的模拟代号');
+    assert(await p.evaluate(()=>window.ColorLensProjectWorkbench.hasDirtyInput()));
+    await click('#pwb-individual-reset');await click('#note-action-confirm');
+    await wait(()=>!window.ColorLensProjectWorkbench.hasDirtyInput());
+    await p.locator('#pwb-event-list .project-workbench-list-item').filter({hasText:'模拟记录文本'}).locator('button').click();
+    assert.equal(await p.inputValue('#pwb-event-actual'),'2026-12-21T10:15');
+    assert.equal(await p.inputValue('#pwb-event-individual'),person);
+    assert(await p.isDisabled('#pwb-event-individual'));
+    await click('#pwb-event-reset');
+    step('Manual event local time, fixed individual, independent unsaved form');
+    await click('#nav-project-workbench');await p.fill('#pwb-project-title','未保存的课题名');
+    await click('#flow-select');await click('#flow-projects [data-project-id="'+alpha.id+'"]');await click('#flow-entries [data-entry-id="'+a.id+'"]');
+    await p.waitForSelector('#note-action-confirm');await p.keyboard.press('Escape');
+    await view('project-workbench');assert.equal(await p.inputValue('#pwb-project-title'),'未保存的课题名');
+    await p.fill('#pwb-project-title',beta.title);await click('#pwb-project-save');
+    await wait(()=>document.querySelector('#pwb-project-revision').textContent.includes('3'));
+    await click('#pwb-entry-list button');await view('notebook');await identity(b.id);
+    await click('[data-links=observations]');await p.waitForSelector('.flow-related-list [data-object-id]');
+    assert.equal(await p.locator('.flow-related-list button').count(),3);
+    await shot('04-linked-record');step('Cancel project switch keeps draft, saved project opens exact notebook link');
+    await click('#nav-inventory');await click('[data-lot-id="'+lot.id+'"] button');
+    await p.waitForSelector('#inventory-entry');assert.equal(await p.inputValue('#inventory-entry'),'');
+    await p.selectOption('#inventory-entry',b.id);
+    await p.fill('#inventory-action-quantity','0.25');await p.fill('#inventory-action-reason','模拟核对');
+    await click('#inventory-action-form button.primary');
+    await click('[data-usage-id] button');await view('notebook');await identity(b.id);
+    await click('[data-links=usage]');await p.waitForSelector('.flow-related-list button');
+    assert.match(await p.innerText('.flow-related-list'),/0.25 mL/);
+    step('Local consumption 0.25 mL linked to B after explicit opt-in');
+    await click('[data-links=plates]');await click('[data-object-id="'+review.id+'"]');await view('plate-review');
+    await click('#plate-well-grid [data-well="D5"]');
+    assert.equal(await p.inputValue('#plate-well-sample'),s.id);
+    await p.fill('#plate-review-label','PL-01 · 草稿');
+    await p.locator('#plate-well-grid').evaluate(n=>n.scrollIntoView({block:'center'}));
+    assert.equal(await p.locator('.plate-vacant').count(),94);
+    await shot('05-plate');await click('#plate-open-sample');await view('samples');
+    await p.getByRole('button',{name:/返回排板/}).first().waitFor();
+    await wait(()=>document.getElementById('sample-metadata').textContent.includes('BX-01 / D6'));
+    assert(await p.locator('#samples-page').innerText().then(t=>t.includes('S017')&&t.includes('BX-01')&&t.includes('D6')));
+    await shot('06-sample');
+    await p.getByRole('button',{name:/返回排板/}).first().click();await view('plate-review');
+    await wait(()=>document.querySelector('#plate-well-grid [aria-pressed=true]')?.dataset.well==='D5');
+    assert.equal(await p.inputValue('#plate-review-label'),'PL-01 · 草稿');
+    assert.equal(await p.inputValue('#plate-review-entry-select'),b.id);
+    await p.fill('#plate-review-reason','模拟核对');await click('#plate-review-save');
+    await wait(()=>!window.ColorLensPlateReview.context().dirty&&!window.ColorLensPlateReview.context().busy);
+    step('Plate D5 -> S017 at BX-01/D6 -> same well with draft -> save');
+    await click('#workbench-nav-toggle');
+    const routes=await p.locator('.sidebar .nav-button:visible').evaluateAll(l=>l.map(n=>n.id).sort());
+    assert.deepEqual(routes,['nav-instrument','nav-notebook','nav-optics','nav-plate-review','nav-samples']);
+    await click('.flow-more');await p.fill('#workbench-command-query','系统设置');await p.keyboard.press('Enter');await view('settings');
+    await p.check('#flow-opaque');await click('#flow-theme');
+    await wait(()=>document.documentElement.dataset.workbenchTheme==='dark');await shot('07-dark');
+    await click('#flow-select');await click('#flow-entries [data-entry-id="'+b.id+'"]');await identity(b.id);
+    step('Compact navigation, command palette, dark theme and opaque frame');
+   }else{
+    await identity(b.id);await wait(()=>document.querySelector('[data-links=observations] b')?.textContent==='3');
+    assert.equal(await p.getAttribute('html','data-opaque'),'true');
+    assert.equal(await p.getAttribute('html','data-workbench-theme'),'dark');
+    assert.equal(await p.getAttribute('html','data-workbench-nav'),'collapsed');
+    await click('[data-links=bookings]');await click('.flow-related-list button');await view('equipment');
+    await wait(()=>document.querySelector('.equipment-booking')?.innerText.includes('查看实验'));
+    await p.selectOption('#equipment-location-filter','教学区');
+    await p.fill('#equipment-find','EQ-07');assert.equal(await p.locator('[data-device-id]:visible').count(),1);
+    await click('#equipment-days button');
+    assert.equal(await p.locator('#equipment-slots button').count(),48);
+    assert(await p.locator('#equipment-slots button:disabled').count()>0);
+    await click('#equipment-days button >> nth=1');
+    await click('#equipment-slots button:enabled');
+    const minutes=await p.evaluate(()=>(Date.parse(document.getElementById('equipment-book-end').value)-Date.parse(document.getElementById('equipment-book-start').value))/60000);
+    assert.equal(minutes,30);
+    assert.equal(await p.inputValue('#equipment-book-entry'),'');
+    await click('#equipment-book-form button.primary');
+    await wait(()=>document.querySelector('#equipment-status').textContent.includes('预约已保存'));
+    await click('#equipment-week-prev');
+    await click('[data-use=start]');await click('#note-action-confirm');
+    await p.waitForSelector('[data-use=return]');await shot('08-use');
+    await click('[data-use=return]');await click('#note-action-confirm');
+    await wait(()=>document.querySelector('.equipment-booking')?.innerText.includes('人工记录使用'));
+    step('Filter, 30 minute slot, actual start and return, planned times preserved');
+    await p.getByRole('button',{name:/查看实验 ·/}).first().click();await identity(b.id);await view('notebook');
+    await click('#nav-samples');await view('samples');await click('#sample-batch');
+    const move=async(s,slot)=>{
+      const row=p.locator('.move-item').filter({has:p.locator('[value="'+s.id+'"]')});
+      await row.locator('input[type=checkbox]').check();
+      await row.locator('input:not([type=checkbox])').fill(slot);
+    };
+    await p.fill('#batch-reason','模拟换位');
+    await move(tube1,'A2');await move(tube2,'A1');
+    await click('#batch-preview');await p.waitForSelector('#batch-save:enabled');
+    await p.fill('#batch-reason','模拟双管换位');assert(await p.isDisabled('#batch-save'));
+    await click('#batch-preview');await p.waitForSelector('#batch-save:enabled');
+    await shot('09-batch');await click('#batch-save');
+    await wait(()=>document.getElementById('samples-status').textContent.includes('已移动 2 管'));
+    step('Two tubes: preview, invalidate, swap, check one transaction');
+    await click('#nav-notebook');await view('notebook');
+    await click('#flow-select');await click('#flow-entries [data-entry-id="'+b.id+'"]');await identity(b.id);
+    for(const [width,height] of [[1024,680],[1366,768],[1600,900],[1920,1080]]){
+     await p.setViewportSize({width,height});await sleep(230);
+     const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+     log.layout.push({width,height,overflow});assert(overflow<2);
+    }
+    step('Restart retains exact experiment and settings; reservation round trip and responsive shell');
+   }
+   assert.deepEqual(app.errors,[]);assert.deepEqual(app.external,[]);
+   assert.deepEqual(app.network.filter(x=>x[0]>=400),[]);
+  }catch(e){console.error('Flow step failed',String(e));log.failure=String(e);save();await shot('failure');await app.info();console.log((await p.locator('body').innerText()).slice(-490));if(app.cmd.exitCode===null)app.cmd.kill();await sleep(500);throw e}
+  finally{log.errors.push(...app.errors);log.external.push(...app.external);save();const ok=await app.close();if(!ok)console.log('Window did not exit cleanly');log['closed'+round]=ok}
+ }
+ assert(log.closed1&&log.closed2);
+ ws=openWorkspace(db);
+ try{
+   const moved=await api('samples/detail',{id:tube1.id});
+   assert.equal(moved.slot,'A2');assert.equal(moved.events.at(-1).data.previous.slot,'A1');
+   assert.equal((await api('samples/detail',{id:tube2.id})).slot,'A1');
+   const unchanged=await api('notebook/entry/'+a.id);assert.deepEqual(unchanged,a);
+   const linksA=await api('flow/links?entry='+a.id),linksB=await api('flow/links?entry='+b.id);
+   for(const key of ['plates','samples','observations','bookings','usage'])assert.equal(linksA[key].length,0,key);
+   assert.equal(linksB.plates[0].id,review.id);assert.equal(linksB.plates[0].plate_label,'PL-01 · 草稿');
+   assert.deepEqual(linksB.observations.map(x=>x.status).sort(),['abnormal','normal','unobserved']);
+   assert.equal(linksB.usage[0].lot_id,lot.id);assert.equal(linksB.observations.filter(o=>o.note==='单条复核').length,1);
+   assert.equal(linksB.samples[0].slot,'D6');assert.equal(linksB.bookings[0].device_id,device.id);
+   assert.equal(linksB.bookings[0].status,'completed');
+   assert(linksB.bookings[0].actual_end>linksB.bookings[0].actual_start);
+   const {reviews}=await api('project-workbench/review/list?project_id='+beta.id);
+   assert.equal(reviews.length,1);
+   const {review:summary}=await api('project-workbench/review/detail',{id:reviews[0].id});
+   assert.deepEqual(summary.selection.entry_ids,[b.id]);assert.equal(summary.preview.events.length,3);
+   step('Reopened SQLite: A unchanged byte-for-byte as JSON, B owns every link and revised plate');
+ }finally{await ws.close()}
+ log.ok=true;save();
+}
+run().catch(error=>{console.error(error);log.failure=String(error);save();process.exitCode=1});

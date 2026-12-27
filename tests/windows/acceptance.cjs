@@ -3,14 +3,22 @@ const fs=require('node:fs'),path=require('node:path'),{promisify}=require('node:
 const out=fs.mkdtempSync(path.join(__dirname,'accept-'));console.log(out);
 const profile=path.join(out,'profile'),reference=require('../desktop-reference.json');
 const digest=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const log={version:'Windows 2.5.0',mode:'isolated local synthetic test',exeSha256:digest(exe),asarSha256:digest(path.join(path.dirname(exe),'resources/app.asar')),started:new Date().toISOString(),steps:[],requests:[],external:[],errors:[]};
+const log={version:require('../../package.json').version,mode:'isolated local synthetic test',exeSha256:digest(exe),asarSha256:digest(path.join(path.dirname(exe),'resources/app.asar')),started:new Date().toISOString(),steps:[],requests:[],external:[],errors:[]};
 function step(text){console.log(text);log.steps.push(text)}
 function writeJson(file,what){fs.writeFileSync(path.join(out,file),JSON.stringify(what,null,2)+'\n');}
 async function round(num){
  const a=await start(out,profile),p=a.p;
  const native=async (op,file)=>{const {stdout}=await promisify(execFile)(process.env.CL_PY,['-X','utf8',path.join(__dirname,'native.py'),String(a.cmd.pid),op,path.join(out,file)],{windowsHide:true,timeout:19000});return stdout.trim()};
  const screen=async file=>{await sleep(380);await p.screenshot({path:path.join(out,file+'.png'),scale:'css'});};
- const click=async sel=>p.locator(sel).first().click();
+ const click=async sel=>{
+   const control=p.locator(sel).first();
+   if(sel.startsWith('#nav-')&&!await control.isVisible()){
+    if(await p.locator('html[data-workbench-nav="collapsed"]').count())await p.locator('#workbench-nav-toggle').click();
+    const group=control.locator('xpath=ancestor::details[1]');
+    if(await group.count()&&!await group.evaluate(d=>d.open))await group.locator('summary').click();
+   }
+   return control.click();
+ };
  const until=async fn=>p.waitForFunction(fn,null,{timeout:7500});
  const baseline=async name=>{
   const result=await p.evaluate(()=>state.result);assert(result.simulated);assert.deepEqual(result.matrix,reference.matrix);
@@ -23,9 +31,11 @@ async function round(num){
   assert(!env.hasRequire&&!env.hasNode&&!env.login&&env.secure);log.environment=env;
  };
  try{
-  await a.ctx.setOffline(true);await check();assert.equal(log.environment.network,false);
+  await a.ctx.setOffline(true);
+  if(await p.locator('#notebook-dashboard').isVisible())await click('#nav-workbench');
+  await check();assert.equal(log.environment.network,false);
   if(num===1){
-    await p.mouse.click(574,68);await native('capture','01-win.png');await screen('01-landing');
+    await p.locator('#page-location').waitFor({state:'attached'});await native('capture','01-win.png');await screen('01-landing');
     await baseline('desktop-comparison');
     for(const sel of ['#mode-teaching','#mode-research']){await click(sel);await sleep(420);}
     await until(()=>!state.busy&&state.result?.results.length===5&&!window.ColorLensLesson.active);step('teaching to research');
@@ -55,7 +65,7 @@ async function round(num){
     await drag(191);await click('#tool-draw');await drag(438);await click('#analyze-button');await until(()=>!state.busy&&state.result?.results?.length===2);
     const manual=await p.evaluate(()=>state.result);assert.deepEqual(manual.results[0].rgb,reference.results[0].rgb);assert.deepEqual(manual.results[1].rgb,reference.results[1].rgb);writeJson('manual-import.json',manual);step('manual drag, imported synthetic PNG, two ROI reads');await screen('08-manual');
     await click('#export-top');await click('#note-action-confirm');await until(()=>document.getElementById('export-dialog').open);await p.keyboard.press('Escape');step('imported image saved');
-    for(const [width,height] of [[1440,900],[1280,760],[1024,680]]){await p.setViewportSize({width,height});await sleep(310);const dims=await p.evaluate(()=>({width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth}));step('layout '+JSON.stringify(dims));assert(dims.overflow<2);if(width===1280){await sleep(2700);await screen('09-compact')};}
+    for(const [width,height] of [[1920,1080],[1600,900],[1440,900],[1366,768],[1280,760],[1024,680]]){await p.setViewportSize({width,height});await sleep(310);const dims=await p.evaluate(()=>({width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth}));step('layout '+JSON.stringify(dims));assert(dims.overflow<2);if(width===1280){await sleep(2700);await screen('09-compact')};}
   }
   assert.deepEqual(a.external,[]);assert.deepEqual(a.errors,[]);assert.deepEqual(a.network.filter(([status])=>status>=400),[]);
  }catch(e){await a.info();await p.keyboard.press('Escape').catch(()=>{});await sleep(200);console.log((await p.locator('body').innerText()).slice(-320));await screen('failure');throw e;}
