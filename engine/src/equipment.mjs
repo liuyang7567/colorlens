@@ -10,10 +10,44 @@ async function deviceRow(env,user,id,write=false){const device=await first(env,'
 function updateDevice(env,device,previous){return [query(env,'UPDATE equipment_devices SET metadata=?,status=?,revision=?,updated_at=? WHERE id=? AND scope=? AND revision=?',device.metadata,device.status,device.revision,device.updated_at,device.id,device.scope,previous.revision),...guard(env)];}
 function eventStatement(env,user,device,kind,reason,booking=null){return query(env,'INSERT INTO equipment_events VALUES(?,?,?,?,?,?,?,?,?)',uid(),device.id,user.id,user.display_name||user.username,device.revision,kind,JSON.stringify({device:summary(device),booking:booking?bookingView(booking):null}),reason,now());}
 async function view(env,user,id){const {device,access}=await deviceRow(env,user,id);return {...summary(device),team_id:access.team?.id??null,workspace:access.team?.name??'我的私有设备',role:access.role,user_id:user.id,bookings:(await rows(env,'SELECT b.*,s.started_at,l.entry_id FROM equipment_bookings b LEFT JOIN local_booking_starts s ON s.booking_id=b.id AND s.owner=b.owner LEFT JOIN booking_entry_links l ON l.booking_id=b.id AND l.owner=b.owner AND l.owner=? WHERE b.device_id=? ORDER BY b.starts_at DESC',user.id,id)).map(bookingView),events:(await rows(env,'SELECT * FROM equipment_events WHERE device_id=? ORDER BY revision DESC LIMIT 50',id)).map(event=>({...event,data:JSON.parse(event.data)})),events_total:(await first(env,'SELECT COUNT(*) AS count FROM equipment_events WHERE device_id=?',id)).count};}
+// Only expose availability within the already authorised workspace. No booking
+// contents, experiment identifiers or operator names belong on a device card.
+const halfHour=30*60000;
+const gridStart=ms=>ms+((halfHour-(ms-new Date(ms).getTimezoneOffset()*60000)%halfHour)%halfHour);
+export function availability(status,spans,clock=Date.now()){
+  const horizon=new Date(clock);
+  horizon.setHours(0,0,0,0);
+  horizon.setDate(horizon.getDate()+14);
+  const active=spans.some(b=>b.starts_at<=clock&&clock<b.ends_at);
+  const in_use=spans.some(b=>b.started_at!=null);
+  let candidate=gridStart(clock),next_booking=null;
+  // Chronological, half-open spans. A slot can start exactly at a previous end.
+  for(const b of spans){
+    if(b.starts_at>clock&&next_booking===null)next_booking=b.starts_at;
+    if(b.starts_at>=candidate+halfHour)break;
+    if(b.ends_at>candidate)candidate=gridStart(b.ends_at);
+  }
+  return {active,in_use,next_free:status==='available'&&candidate+halfHour<=+horizon?candidate:null,next_booking};
+}
+async function listDevices(env,access){
+  const devices=await rows(env,'SELECT * FROM equipment_devices WHERE scope=? ORDER BY updated_at DESC,code',access.key);
+  const clock=Date.now();
+  const slots=await rows(env,`SELECT b.device_id,b.starts_at,b.ends_at,s.started_at
+    FROM equipment_bookings b JOIN equipment_devices d ON d.id=b.device_id
+    LEFT JOIN local_booking_starts s ON s.booking_id=b.id AND s.owner=b.owner
+    WHERE d.scope=? AND b.status='confirmed' AND (b.ends_at>? OR s.started_at IS NOT NULL)
+    ORDER BY b.starts_at`,access.key,clock);
+  const byDevice=new Map();
+  for(const row of slots){
+    if(!byDevice.has(row.device_id))byDevice.set(row.device_id,[]);
+    byDevice.get(row.device_id).push(row);
+  }
+  return devices.map(device=>({...summary(device),schedule:availability(device.status,byDevice.get(device.id)||[],clock)}));
+}
 export async function equipmentRoute(env,user,path,payload){
   const input=payload??{};
   if(path==='/api/equipment')return json({user_id:user.id,workspaces:[{team_id:null,name:'我的私有设备',role:'owner'},...await rows(env,`SELECT teams.id AS team_id,teams.name,team_members.role FROM teams JOIN team_members ON team_id=teams.id JOIN users founder ON founder.id=teams.owner WHERE user_id=? AND founder.disabled=0 ORDER BY teams.created_at DESC`,user.id)]});
-  if(path==='/api/equipment/list'){const access=await scope(env,user,input.team_id);return json({workspace:access.team?.name??'我的私有设备',role:access.role,devices:(await rows(env,'SELECT * FROM equipment_devices WHERE scope=? ORDER BY updated_at DESC',access.key)).map(summary)});}
+  if(path==='/api/equipment/list'){const access=await scope(env,user,input.team_id);return json({workspace:access.team?.name??'我的私有设备',role:access.role,devices:await listDevices(env,access)});}
   if(path==='/api/equipment/create'){
     const access=await scope(env,user,input.team_id,true);check(access.role==='owner','团队设备由负责人登记和维护，编辑者可预约。',403);check(!access.team||input.consent===true,'请确认向整个团队登记设备及预约用途。');const created=now(),device={id:uid(),scope:access.key,creator:user.id,code:code(input.code),metadata:JSON.stringify(metadata(input)),status:'available',revision:1,created_at:created,updated_at:created};
     await env.DB.batch([...scopeGuard(env,user,access),query(env,'INSERT INTO equipment_devices VALUES(?,?,?,?,?,?,?,?,?)',device.id,device.scope,user.id,device.code,device.metadata,device.status,1,created,created),eventStatement(env,user,device,'create','首次登记；非硬件状态采集。')]);return json(await view(env,user,device.id));
@@ -27,7 +61,7 @@ export async function equipmentRoute(env,user,path,payload){
     await env.DB.batch([...scopeGuard(env,user,access),...updateDevice(env,device,previous),eventStatement(env,user,device,action,reason)]);return json(await view(env,user,device.id));
   }
   if(path==='/api/equipment/book'){
-    check(previous.status==='available','设备维护或退役中，不能预约。',409);const start=timestamp(input.start),end=timestamp(input.end),clock=Date.now();check(start>=clock-15*60000&&start<=clock+365*86400000&&end-start>=60000&&end-start<=7*86400000,'预约需在未来一年内（允许补登刚开始的 15 分钟），时长 1 分钟至 7 天。');const created=now(),booking={id:uid(),device_id:device.id,owner:user.id,actor_name:user.display_name||user.username,starts_at:start,ends_at:end,purpose:text(input.purpose??'',500,'预约用途').trim(),status:'confirmed',revision:1,actual_start:null,actual_end:null,created_at:created,updated_at:created};
+    check(previous.status==='available','设备维护或退役中，不能预约。',409);const start=timestamp(input.start),end=timestamp(input.end),clock=Date.now();check(end>clock,'预约时段已结束，请重新选择。',409);check(start>=clock-15*60000&&start<=clock+365*86400000&&end-start>=60000&&end-start<=7*86400000,'预约需在未来一年内（允许补登刚开始的 15 分钟），时长 1 分钟至 7 天。');const created=now(),booking={id:uid(),device_id:device.id,owner:user.id,actor_name:user.display_name||user.username,starts_at:start,ends_at:end,purpose:text(input.purpose??'',500,'预约用途').trim(),status:'confirmed',revision:1,actual_start:null,actual_end:null,created_at:created,updated_at:created};
     const links=[];
     if(input.entry_id!=null&&input.entry_id!==''){
       check(!access.team,'实验关联仅适用于本机私人设备。',403);

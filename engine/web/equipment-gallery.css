@@ -1,0 +1,256 @@
+/* Device discovery. Keep the list grid, filtering and detail switcher with the host. */
+#equipment-list [data-device-id].eg-card {
+  --eg-pad:clamp(13px,1.15vw,20px);
+  --eg-paper:var(--paper,#fff);
+  --eg-ink:#102f48;
+  --eg-muted:var(--muted,#49677e);
+  --eg-rule:var(--line,#dce8f2);
+  --eg-jade:#006f69;
+  --eg-button-edge:72%;
+  --eg-blue:#285aca;
+  --eg-violet:#6747b5;
+  --eg-amber:#92520b;
+  --eg-edge:inset 0 1px 0 #ffffffdf,0 4px 14px -7px #17496f28;
+  --eg-font:Consolas,"SFMono-Regular","Microsoft YaHei UI","Microsoft YaHei",monospace;
+  min-width:0;
+  font-variant-numeric:tabular-nums;
+  container:eg-device / inline-size;
+}
+html[data-workbench-theme=dark] #equipment-list [data-device-id].eg-card {
+  --eg-ink:#e9f6ff;
+  --eg-jade:#75e2d5;
+  --eg-button-edge:52%;
+  --eg-blue:#a6c6ff;
+  --eg-violet:#cfbcff;
+  --eg-amber:#ffd18c;
+  --eg-edge:inset 0 1px 0 #b4ecff1a,0 5px 16px -7px #020f2266;
+}
+:where(#equipment-page:not([data-detail=true])) #equipment-list [data-device-id].eg-card:not([hidden]) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto auto auto 1fr auto auto;
+  align-items:start;
+  column-gap:9px;
+  padding:0 var(--eg-pad) 13px;
+  border:1px solid color-mix(in srgb,var(--eg-rule) 85%,#73afc9);
+  border-radius:18px;
+  color:var(--eg-ink);
+  background:var(--eg-paper);
+  box-shadow:var(--eg-edge);
+}
+/* The separator spans the original button and its adjacent time, even on wrapped titles. */
+:where(#equipment-page:not([data-detail=true])) #equipment-list [data-device-id].eg-card::before {
+  content:"";
+  grid-column:1/-1;
+  grid-row:5;
+  height:1px;
+  margin:11px 0;
+  background:var(--eg-rule);
+}
+#equipment-list [data-device-id].eg-card:has(:focus-visible,[aria-current=true]) {
+  border-color:var(--eg-jade);
+  box-shadow:0 0 0 1px var(--eg-jade);
+}
+#equipment-list [data-device-id] .eg-icon {
+  width:15px;
+  height:15px;
+  flex:none;
+  vertical-align:middle;
+  pointer-events:none;
+}
+
+/* The tinted glass stops above the text. All colour readings and times sit on paper. */
+#equipment-list [data-device-id] .eg-visual {
+  --eg-light:#46b9d3;
+  position:relative;
+  grid-column:1/-1;
+  margin:0 calc(-1 * var(--eg-pad)) 5px;
+  border-radius:17px 17px 0 0;
+  padding-top:7px;
+  background:
+    linear-gradient(transparent 70%,var(--eg-paper)),
+    radial-gradient(ellipse at 48% 46%,color-mix(in srgb,var(--eg-light) 15%,var(--eg-paper)),transparent 64%),
+    linear-gradient(155deg,color-mix(in srgb,var(--eg-light) 10%,var(--eg-paper)),transparent 53%),
+    linear-gradient(205deg,color-mix(in srgb,#87bced 18%,var(--eg-paper)),var(--eg-paper) 75%);
+  box-shadow:inset 0 1px 0 var(--st-rim,#ffffffbd);
+}
+#equipment-list [data-device-id] .eg-visual[data-instrument=booth] {--eg-light:#21c5b3}
+#equipment-list [data-device-id] .eg-visual[data-instrument=cycler] {--eg-light:#508bf5}
+#equipment-list [data-device-id] .eg-visual[data-instrument=microscope] {--eg-light:#9474e9}
+#equipment-list [data-device-id] .eg-visual[data-instrument=meter] {--eg-light:#6ca1c8}
+#equipment-list [data-device-id] .eg-instrument {
+  display:block;
+  margin:auto;
+  height:clamp(104px,36cqi,158px);
+  width:auto;
+  max-width:100%;
+  pointer-events:none;
+  user-select:none;
+}
+#equipment-list [data-device-id] .eg-state {
+  --eg-tone:var(--eg-muted);
+  position:absolute;
+  top:12px;
+  left:var(--eg-pad);
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 8px;
+  font-size:12px;
+  line-height:1.35;
+  font-weight:650;
+  white-space:nowrap;
+  color:var(--eg-tone);
+  background:color-mix(in srgb,var(--eg-tone) 9%,var(--eg-paper));
+  border:1px solid color-mix(in srgb,var(--eg-tone) 17%,var(--eg-paper));
+  border-radius:9px;
+}
+#equipment-list [data-device-id] .eg-state[data-state=available] {--eg-tone:var(--eg-jade)}
+#equipment-list [data-device-id] .eg-state[data-state=booked] {--eg-tone:var(--eg-blue)}
+#equipment-list [data-device-id] .eg-state[data-state=using] {--eg-tone:var(--eg-violet)}
+#equipment-list [data-device-id] .eg-state[data-state=maintenance] {--eg-tone:var(--eg-amber)}
+#equipment-list [data-device-id] .eg-demo {
+  position:absolute;
+  top:16px;
+  right:var(--eg-pad);
+  color:var(--eg-muted);
+  font-size:12px;
+  line-height:1.45;
+}
+
+#equipment-list [data-device-id] .eg-title {
+  grid-column:1/-1;
+  min-width:0;
+  margin:0 0 7px;
+  color:var(--eg-ink);
+  font-size:clamp(16px,5.2cqi,19px);
+  line-height:1.42;
+  font-weight:680;
+  overflow-wrap:anywhere;
+  text-wrap:pretty;
+}
+#equipment-list [data-device-id] :is(.eg-meta,.eg-features) {
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  min-width:0;
+  min-height:0;
+  margin:0;
+  gap:6px;
+  line-height:1.55;
+  color:var(--eg-muted);
+  font-size:13px;
+}
+#equipment-list [data-device-id] .eg-features {margin-top:4px;align-items:flex-start}
+#equipment-list [data-device-id] .eg-features .eg-icon {margin-top:3px}
+#equipment-list [data-device-id] .eg-pin {display:inline-flex;flex:none}
+#equipment-list [data-device-id] :is(.eg-place,.eg-model) {
+  min-width:0;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+#equipment-list [data-device-id] .eg-model {
+  border-left:1px solid var(--eg-rule);
+  margin-left:5px;
+  padding-left:11px;
+  font-family:var(--eg-font);
+  line-height:1.25;
+}
+#equipment-list [data-device-id] .eg-summary {
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+}
+
+#equipment-list [data-device-id] .eg-slot {
+  grid-column:1;
+  grid-row:6;
+  align-self:center;
+  min-width:0;
+  display:grid;
+  gap:3px;
+  font-size:clamp(14px,4.7cqi,16px);
+  line-height:1.35;
+}
+#equipment-list [data-device-id] .eg-caption {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  font-size:12px;
+  color:var(--eg-muted);
+}
+#equipment-list [data-device-id] .eg-time {
+  color:var(--eg-ink);
+  font-family:var(--eg-font);
+  font-weight:650;
+  overflow-wrap:anywhere;
+}
+#equipment-list [data-device-id] .eg-unavailable {
+  color:var(--eg-muted);
+  font-weight:600;
+}
+#equipment-list [data-device-id].eg-card button.button.eg-open {
+  grid-column:2;
+  grid-row:6;
+  align-self:center;
+  padding:7px 13px;
+  min-inline-size:7.1em;
+  min-height:36px;
+  line-height:1.45;
+  font-size:13px;
+  font-weight:600;
+  color:var(--eg-jade);
+  background:color-mix(in srgb,var(--eg-jade) 6%,var(--eg-paper));
+  border:1px solid color-mix(in srgb,var(--eg-jade) var(--eg-button-edge),var(--eg-paper));
+  border-radius:10px;
+  box-shadow:inset 0 1px 0 var(--st-rim),0 2px 4px #184c6f0c;
+  white-space:nowrap;
+}
+#equipment-list [data-device-id].eg-card button.eg-open:is(:focus-visible,[aria-current=true],:hover):not(:disabled) {
+  color:var(--eg-paper);
+  background:var(--eg-jade);
+  border-color:var(--eg-jade);
+}
+@container eg-device (max-width:298px) {
+  #equipment-list [data-device-id] .eg-visual {padding-top:15px}
+  #equipment-list [data-device-id] .eg-state {left:10px;top:9px;padding:3px 6px;gap:4px}
+  #equipment-list [data-device-id] .eg-demo {right:11px;top:12px}
+  #equipment-list [data-device-id] .eg-model {padding-left:7px;margin-left:1px}
+  #equipment-list [data-device-id].eg-card button.button.eg-open {padding-inline:10px;min-inline-size:6.7em}
+}
+@container eg-device (max-width:235px) {
+  #equipment-list [data-device-id] .eg-visual {padding-top:32px}
+  #equipment-list [data-device-id] .eg-slot {grid-column:1/-1}
+  #equipment-list [data-device-id].eg-card button.button.eg-open {grid-column:1/-1;grid-row:7;margin-top:8px}
+}
+@media (max-height:790px) {
+  #equipment-list [data-device-id] .eg-instrument {height:clamp(94px,32cqi,120px)}
+  #equipment-list [data-device-id] .eg-visual {margin-bottom:2px}
+  #equipment-list [data-device-id] .eg-title {margin-bottom:4px}
+  :where(#equipment-page:not([data-detail=true])) #equipment-list [data-device-id].eg-card::before {margin:9px 0}
+}
+@media (hover:hover) and (pointer:fine) {
+  #equipment-list [data-device-id].eg-card:hover:not(:focus-within,:has([aria-current=true])) {
+    border-color:color-mix(in srgb,var(--eg-jade) 48%,var(--eg-rule));
+  }
+}
+html[data-opaque=true] #equipment-list [data-device-id] .eg-visual {
+  background:var(--st-soft,var(--eg-paper));
+  box-shadow:none;
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  #equipment-list [data-device-id] .eg-visual {background:var(--eg-paper);box-shadow:none}
+}
+html[data-motion=reduced] #equipment-list [data-device-id].eg-card,
+html[data-motion=reduced] #equipment-list [data-device-id].eg-card .eg-open {
+  transition:none;
+  translate:none;
+  scale:none;
+}
+@media (prefers-reduced-motion:reduce) {
+  #equipment-list [data-device-id].eg-card,
+  #equipment-list [data-device-id].eg-card .eg-open {transition:none;translate:none;scale:none}
+}
