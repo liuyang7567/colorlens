@@ -107,7 +107,7 @@ html[data-workbench-theme=dark] #equipment-list [data-device-id].eg-card {
 }
 #equipment-list [data-device-id] .eg-state[data-state=available] {--eg-tone:var(--eg-jade)}
 #equipment-list [data-device-id] .eg-state[data-state=booked] {--eg-tone:var(--eg-blue)}
-#equipment-list [data-device-id] .eg-state[data-state=using] {--eg-tone:var(--eg-violet)}
+#equipment-list [data-device-id] .eg-state[data-state=using] {--eg-tone:var(--eq-orange)}
 #equipment-list [data-device-id] .eg-state[data-state=maintenance] {--eg-tone:var(--eg-amber)}
 #equipment-list [data-device-id] .eg-demo {
   position:absolute;

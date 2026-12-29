@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {spawn} from 'node:child_process';
-import {mkdtempSync,mkdirSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -153,7 +153,8 @@ async function launch(out,profile){
 test('P02/P06 隔离 Electron 窗口：专项字段、筛选、版本、日期范围和旧预览失效',{timeout:90000},async()=>{
   const out=mkdtempSync(join(tmpdir(),'colorlens-project-period-window-'));
   const profile=join(out,'profile'),database=join(profile,'Lab','workspace.sqlite');
-  mkdirSync(dirname(database),{recursive:true});
+  const {preparePreview}=await import('../../shell/preview-lab.mjs');
+  assert.equal(await preparePreview(profile,false),true);
   const seeded=await seed(database);
   const app=await launch(out,profile);
   try{

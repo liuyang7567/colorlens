@@ -1,0 +1,217 @@
+/* Plate inspection. A fixed-pitch optical tray, distinct from the editable table. */
+#plate-review-page {
+  container:plate-page / inline-size;
+  --pl-edge:color-mix(in srgb,var(--green) 14%,var(--line));
+  --pl-surface:linear-gradient(132deg,var(--paper),var(--st-soft));
+  --pl-amber:#9b5b00;--pl-red:#ac364b;
+  font-variant-numeric:tabular-nums;
+}
+[data-workbench-theme=dark] #plate-review-page {--pl-amber:#ffc56d;--pl-red:#ff96ab}
+#plate-review-page .plate-icon{stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;width:17px;height:17px;flex:none}
+#plate-review-page .button{gap:6px;white-space:normal}
+#plate-review-page .plate-review-header>div:first-child{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:15px}
+#plate-review-page .p4-seal{grid-row:1/3}
+#plate-review-page .p4-seal .plate-icon{width:30px;height:30px;stroke-width:1.6}
+#plate-review-page .plate-review-header-actions .badge{font-size:12px;padding:5px 10px;border-radius:22px}
+#plate-review-page .plate-review-toolbar {margin:0 0 14px;gap:12px;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) auto auto auto}
+#plate-review-page .plate-review-toolbar>label{font-size:13px;font-weight:550}
+#plate-review-page .plate-review-identity{background:var(--st-tint);border-color:transparent;color:var(--green);font-weight:620;border-radius:11px}
+#plate-review-page .plate-review-notice{padding:0;background:none;border:none;margin:0;min-height:0}
+#plate-review-page .plate-review-notice #plate-review-state:not(:empty){margin-block:4px 8px;display:flex;align-items:center;gap:8px;line-height:1.6;font-weight:500}
+#plate-review-page .plate-review-notice #plate-review-state:not(:empty):before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px var(--st-tint);margin-left:4px}
+#plate-review-page[data-dirty=true] #plate-review-state:before{background:var(--pl-amber)!important}
+#plate-review-page .plate-review-notice [data-error=true]:before{background:var(--pl-red)!important}
+#plate-review-page .plate-review-notice #plate-review-state:empty{display:none}
+#plate-review-page .plate-review-columns{grid-template-columns:minmax(0,1fr) clamp(246px,21vw,348px);gap:clamp(12px,1.2vw,22px)}
+#plate-review-page .plate-review-side{gap:14px;align-items:start}
+#plate-review-page .plate-review-card{border-radius:20px;overflow:clip;border:1px solid var(--line);background:var(--paper);padding:0;box-shadow:0 6px 22px -15px #25568042,0 1px 2px #2556800b}
+#main-workspace #plate-review-page .plate-review-card>.panel-header{display:flex;align-items:center;margin:0;gap:8px;padding:12px 18px;min-height:50px;background:linear-gradient(110deg,var(--st-soft),var(--paper));border-bottom:1px solid var(--line)}
+#plate-review-page .panel-header>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+html[data-workbench-theme] #main-workspace #plate-review-page h2.plate-title{display:flex;align-items:center;gap:9px;font-weight:680;font-size:16px!important;letter-spacing:.01em;color:var(--ink);margin:0;line-height:1.4}
+#plate-review-page h2.plate-title .plate-icon{width:19px;height:19px;color:var(--green)}
+#plate-review-page .plate-review-card:nth-child(3) .plate-title svg{color:var(--st-plum)}
+#plate-review-page #plate-review-record-identity,#plate-review-page #plate-history-count:not(:empty),#plate-current-status{border-radius:8px;padding:4px 10px;font-size:12px;color:var(--green);background:var(--st-tint)}
+#plate-review-page[data-dirty=true] #plate-review-record-identity{color:var(--pl-amber);background:color-mix(in srgb,var(--pl-amber) 10%,var(--paper))}
+#plate-format,#plate-well-tip,.plate-key,#plate-tally{color:var(--muted);font-size:12px}
+#plate-review-page #plate-tally{color:var(--ink);font-size:14px;margin:0}
+#plate-review-page #plate-well-tip{margin-right:auto}
+#plate-review-page .plate-review-form{container:plate-form / inline-size;padding:clamp(14px,1.2vw,22px)}
+#plate-review-page .plate-wells{margin:0 0 16px;padding-bottom:16px}
+#plate-review-page .plate-well-actions{gap:9px}
+#plate-review-page .plate-well-actions .button{min-height:34px;padding:6px 12px;font-size:13px}
+#plate-review-page .plate-well-actions .spectral-select-mount{max-width:100%;min-width:0}
+#plate-review-page .plate-well-actions select{max-width:100%;width:auto;min-width:0}
+.plate-deck{margin-top:12px;display:grid;gap:14px;min-width:0}
+.plate-carrier{min-width:0;align-self:center}
+#plate-review-page #plate-well-grid:not([hidden]){
+  --pitch:clamp(26px,min(6.6cqw,5vh),54px);
+  --ring:color-mix(in srgb,var(--green) 70%,var(--ink));
+  grid-template-columns:22px repeat(var(--plate-columns),var(--pitch));grid-template-rows:20px;grid-auto-rows:var(--pitch);
+  gap:0;width:min(100%,calc(14 * var(--pitch) + 64px));max-height:min(63vh,620px);margin:0 auto;padding:10px 18px 18px 10px;
+  justify-content:safe center;border:1px solid var(--pl-edge);border-radius:12px 21px 21px 21px;
+  background:radial-gradient(ellipse at 50% -45%,var(--paper),transparent 75%),linear-gradient(139deg,var(--st-soft),var(--st-panel) 52%,color-mix(in srgb,var(--st-tint) 70%,var(--st-panel)));
+  box-shadow:inset 0 2px 1px var(--paper),inset 0 -4px 2px color-mix(in srgb,var(--pl-edge) 75%,transparent),inset 0 -9px 20px #35627a0b,0 6px 12px -10px #0a397368;
+  scroll-padding:5px;overscroll-behavior:contain;scrollbar-gutter:stable
+}
+.plate-carrier:has([data-capacity="384"]){container:tray / inline-size}
+#plate-review-page #plate-well-grid[data-capacity="384"]{
+ --pitch:clamp(26px,calc((100cqw - 72px) / 24),36px);width:min(100%,calc(25 * var(--pitch) + 68px));scroll-padding:32px 7px 7px 34px;isolation:isolate
+}
+#plate-review-page #plate-well-grid[data-capacity="384"] .plate-axis{position:sticky;z-index:2;background:var(--st-panel);border-radius:6px}
+#plate-review-page #plate-well-grid[data-capacity="384"] .plate-axis[data-direction=column]{top:0}
+#plate-review-page #plate-well-grid[data-capacity="384"] .plate-axis[data-direction=row]{left:0}
+#plate-review-page #plate-well-grid[data-capacity="384"] .plate-axis:is([data-selected],[data-hover]){background:var(--st-tint);color:var(--green)}
+#plate-review-page #plate-well-grid[data-capacity="384"] button{width:80%;height:80%}
+@container plate-form (min-width:900px) and (max-width:1110px){
+ .plate-deck:has([data-capacity="384"]){grid-template-columns:1fr}
+ .plate-deck:has([data-capacity="384"]) .plate-probe{grid-template-columns:1fr 1fr;align-items:center}
+ .plate-deck:has([data-capacity="384"]) .plate-reads{grid-column:1}
+ .plate-deck:has([data-capacity="384"]) .plate-decisions{grid-column:2;grid-row:1}
+ .plate-deck:has([data-capacity="384"]) .plate-probe .plate-well-actions{grid-column:2;grid-row:2/4}
+}
+#plate-review-page .plate-axis{font-size:12px;letter-spacing:.02em}
+#plate-review-page .plate-axis:is([data-selected],[data-hover]){font-weight:800;color:var(--green);border-radius:6px;background:var(--st-tint)}
+#plate-review-page #plate-well-grid button{
+  box-sizing:border-box;place-self:center;position:relative;display:grid;place-items:center;
+  width:75%;height:75%;padding:0;min-width:0;min-height:0;border-radius:50%;margin:0;
+  background:radial-gradient(circle at 70% 80%,var(--paper),var(--st-panel) 84%);
+  box-shadow:inset 0 3px 5px #08375524,inset 0 -1px 1px var(--paper),0 1px 1px var(--paper);
+  border:1px solid color-mix(in srgb,var(--muted) 26%,var(--line));cursor:pointer;
+}
+#plate-review-page #plate-well-grid button:after,#plate-review-page #plate-well-grid button:before{content:none}
+#plate-review-page #plate-well-grid button.plate-vacant:enabled:hover:before{content:"+";color:var(--green);font-weight:600;background:none;border:0;font-size:15px;line-height:1}
+#plate-review-page :is([data-status=confirmed],[data-kind=confirmed]){--pigment:#00887d;--tint:#59e4cc;--deep:#005a63}
+#plate-review-page :is([data-status=pending],[data-kind=pending]){--pigment:#8761db;--tint:#c4a7ff;--deep:#5a3aa9}
+#plate-review-page :is([data-status=rejected],[data-kind=rejected],.plate-conflict){--pigment:#d0536a;--tint:#ffa389;--deep:#9c3249}
+#plate-review-page #plate-well-grid :is(.plate-well,.plate-conflict),#plate-review-page .plate-mark:not([data-kind=vacant],[data-kind=missing]){
+  color:#fff;border:1px solid var(--deep);
+  background:radial-gradient(ellipse at 40% 12%,#ffffff7a,transparent 35%),linear-gradient(166deg,var(--tint) -10%,var(--pigment) 47%,var(--deep) 100%);
+  box-shadow:inset 0 1px 1px #fffb,inset 0 -2px 2px #152d5033,0 2px 4px color-mix(in srgb,var(--deep) 22%,transparent),0 0 0 2px var(--paper)
+}
+#plate-review-page #plate-well-grid .plate-icon{width:66%;height:66%;stroke-width:2.4;filter:drop-shadow(0 1px 1px #00284644)}
+#plate-review-page #plate-well-grid button[aria-pressed=true]{outline:2px solid var(--ring);outline-offset:2px}
+#plate-review-page #plate-well-grid button:enabled:is(:focus-visible,:hover){outline:2px solid var(--st-plum);outline-offset:2px}
+#plate-review-page #plate-well-grid button:disabled{cursor:default;opacity:.38}
+#plate-review-page #plate-well-grid button.plate-conflict{opacity:1}
+#plate-review-page #plate-well-grid button[data-missing]:after{content:"!";font-size:10px;color:#402400;background:#ffd36a;line-height:13px;width:13px;border-radius:50%;position:absolute;right:-4px;bottom:-2px}
+.plate-key,.plate-key span,.plate-counts>div,.plate-read-head,.plate-reads,.plate-decisions,.plate-mark,.plate-probe #plate-current-status:not([hidden]){display:flex;align-items:center;gap:7px}
+.plate-key{justify-content:center;gap:20px;padding:12px 0 0;flex-wrap:wrap}
+#plate-review-page .plate-mark{width:14px;height:14px;border-radius:50%;justify-content:center;flex:none}
+#plate-review-page .plate-mark .plate-icon{width:12px;height:12px;stroke-width:2.6}
+#plate-review-page .plate-mark[data-kind=missing]{background:#ffd36a;color:#4c3104}
+#plate-review-page .plate-mark[data-kind=vacant]{background:var(--st-panel);border:1px solid var(--pl-edge);box-shadow:inset 0 1px 2px #00365a30}
+.plate-meters{padding:17px 18px 18px}
+#plate-count-reviewed{color:var(--green);font-size:14px;margin-left:auto}
+#plate-reviewed-inline{display:none;color:var(--green);font-size:13px;font-weight:600;white-space:nowrap}
+#plate-progress{display:flex;height:9px;background:var(--st-plum-bg);overflow:hidden;border-radius:8px;gap:0}
+#plate-progress i{background:var(--pigment)}
+.plate-counts{display:grid;grid-template-columns:repeat(2,1fr);gap:11px 16px;margin-top:15px}
+.plate-counts>div{color:var(--muted);font-size:12px;white-space:nowrap}
+.plate-counts b{color:var(--ink);font-size:15px;margin-left:auto}
+.plate-counts>div:last-child{grid-column:1/-1;border-top:1px solid var(--line);padding-top:9px}
+#plate-review-page .plate-probe{min-width:0;border-radius:15px;background:var(--pl-surface);border:1px solid var(--line);padding:13px 15px;display:grid;align-content:center;gap:12px}
+.plate-read-head{flex-wrap:wrap;color:var(--muted);font-size:13px}
+.plate-read-head>strong{font-size:21px;color:var(--ink);letter-spacing:-.025em}
+#plate-review-page #plate-locate{margin-left:auto;font-size:12px;padding:5px 8px;min-height:30px}
+#plate-review-page #plate-current-status{color:color-mix(in srgb,var(--deep) 65%,var(--ink));background:color-mix(in srgb,var(--tint) 24%,var(--paper))}
+[data-workbench-theme=dark] #plate-review-page #plate-current-status{color:var(--ink)}
+.plate-reads{color:var(--muted);gap:16px;flex-wrap:wrap;font-size:12px}
+.plate-reads>span{min-width:0;overflow-wrap:anywhere}
+.plate-reads strong{font-size:17px;color:var(--ink);margin-left:4px}
+#plate-missing{color:var(--pl-amber)}
+.plate-decisions{border-radius:12px;background:var(--st-panel);padding:4px;gap:3px}
+#plate-review-page .plate-decisions button{flex:1;min-width:0;border:0;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:7px 2px;gap:3px;cursor:pointer;color:var(--muted);font:inherit;font-size:13px;font-weight:550;background:none}
+#plate-review-page .plate-decisions button[aria-pressed=true]{color:var(--green);background:var(--paper);box-shadow:var(--st-pressure)}
+#plate-review-page .plate-decisions [data-decision=pending][aria-pressed=true]{color:var(--st-plum)}
+#plate-review-page .plate-decisions [data-decision=rejected][aria-pressed=true]{color:var(--pl-red)}
+#plate-review-page .plate-decisions button:hover:enabled{background:var(--st-tint)}
+#plate-review-page .plate-probe #plate-well-hint{margin:0;font-size:12px;color:var(--muted)}
+#plate-review-page .plate-probe .spectral-select-mount{flex:1 1 180px}
+#plate-review-page .plate-review-binding-card dl{padding:14px 18px;gap:10px}
+#plate-review-page .plate-review-binding-card dl>div{gap:10px;grid-template-columns:65px minmax(0,1fr);align-items:baseline;font-size:13px;padding-bottom:10px}
+#plate-review-page .plate-review-binding-card dd{font-size:13px;overflow-wrap:anywhere;line-height:1.5}
+#plate-review-page .plate-review-history{list-style:none;padding:14px 16px;max-height:320px;overflow:auto;margin:0}
+#plate-review-page .plate-review-history li{padding:0}
+#plate-review-page .plate-review-history .plate-review-empty{display:grid;justify-items:center;gap:9px;line-height:1.6;font-size:13px}
+#plate-review-page .plate-review-history button{padding:12px 14px;border:1px solid var(--line);background:var(--st-soft);border-radius:13px;gap:6px 12px;text-align:left;display:flex;flex-wrap:wrap;align-items:center}
+#plate-review-page .plate-review-history button strong{font-size:14px;color:var(--green)}
+#plate-review-page .plate-review-history button time{font-size:12px;color:var(--muted)}
+#plate-review-page .plate-review-history button small{width:100%;font-size:13px;color:var(--ink)}
+#plate-review-page .plate-review-form-grid{margin:14px 0;gap:12px}
+#plate-review-page .plate-review-import{background:var(--st-soft);padding:12px 16px;border-radius:12px;margin:14px 0}
+#plate-review-page .plate-review-import summary{font-weight:600;color:var(--green)}
+#plate-review-page .plate-review-table-wrap{border-radius:13px}
+#plate-review-page .plate-review-form-footer{position:sticky;bottom:0;z-index:2;box-shadow:0 -8px 18px -18px #22436777;background:var(--paper);padding-block:10px}
+@container plate-form (min-width:900px){
+ .plate-deck{grid-template-columns:minmax(0,1fr) clamp(292px,31cqw,452px);align-items:stretch}
+ #plate-review-page .plate-probe{padding:18px;gap:18px}
+ #plate-review-page .plate-probe #plate-open-sample{flex:1 1 100%}
+ #plate-review-page #plate-well-grid:not([hidden]):not([data-capacity="384"]){--pitch:clamp(33px,min(4.65cqw,4.4vh),60px)}
+ .plate-reads>span{display:grid;gap:4px;flex:1}
+ .plate-reads strong{font-size:21px;margin:0}
+}
+@container plate-form (min-width:640px) and (max-width:899px){
+ .plate-probe{grid-template-columns:1fr 1fr;align-items:center}
+ .plate-read-head,.plate-reads{grid-column:1}
+ .plate-decisions{grid-column:2;grid-row:1}
+ .plate-probe .plate-well-actions{grid-column:2;grid-row:2/4}
+}
+/* Leave 696px for the tray and readings, plus the side panel, gap and form insets. */
+@container plate-page (max-width:1060px){
+ #plate-review-page .plate-review-columns{grid-template-columns:minmax(0,1fr)}
+ #plate-review-page .plate-review-side{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+ #plate-reviewed-inline:not(:empty){display:inline}
+}
+@media(max-width:1150px){
+ #plate-review-page .plate-review-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto auto;gap:8px}
+ #plate-review-page .plate-review-identity{grid-column:auto;font-size:12px;padding-inline:7px}
+}
+@media(max-width:980px){
+ #plate-review-page .plate-review-toolbar{grid-template-columns:1fr 1fr}
+}
+@media(max-height:820px){
+ #main-workspace #plate-review-page>.plate-review-header{min-height:74px;padding-block:10px;margin-bottom:10px}
+ #plate-review-page .plate-review-toolbar{margin-bottom:10px}
+ #plate-review-page .plate-review-form{padding-block:10px}
+ #plate-review-page .plate-deck{margin-top:8px}
+ #main-workspace #plate-review-page .plate-review-card>.panel-header{padding-block:9px;min-height:43px}
+ #plate-review-page #plate-well-grid:not([hidden]):not([data-capacity="384"]){--pitch:clamp(28px,min(6.6cqw,calc((100dvh - 445px)/8)),39px)}
+ #plate-review-page .plate-review-form-footer{position:static}
+}
+@media(prefers-reduced-motion:no-preference){
+html[data-motion=full] #plate-well-grid button{transition:transform .16s ease,outline-color .15s ease}
+html[data-motion=full] #plate-review-page #plate-well-grid button:enabled:hover{transform:translateY(-1px) scale(1.055)}
+}
+
+#main-workspace #plate-review-page #plate-next{background:var(--st-plum-bg);color:var(--st-plum);border-color:color-mix(in srgb,var(--st-plum) 23%,var(--line))}
+#main-workspace #plate-review-page #plate-next:enabled:hover{border-color:var(--st-plum)}
+#main-workspace #plate-review-page .plate-read-head{line-height:1.3}
+#plate-review-page #plate-well-current{color:var(--green)}
+#plate-review-page .plate-reads{border-block:1px solid var(--line);padding-block:12px}
+#plate-review-page .plate-reads strong{font-variant-numeric:tabular-nums}
+#plate-review-page .plate-probe{background:linear-gradient(155deg,var(--st-tint),var(--paper) 32%,var(--st-soft));box-shadow:inset 0 1px 0 var(--paper)}
+#plate-review-page .plate-review-binding-card dt{white-space:nowrap}
+#plate-review-page .plate-probe #plate-well-hint{overflow-wrap:anywhere}
+/* Keep the 96-well controls compact when moving the side panel frees just over 900px. */
+@container plate-form (min-width:696px) and (max-width:959px){
+ .plate-deck:has([data-capacity="96"]){grid-template-columns:minmax(0,1fr) clamp(237px,34cqw,278px);gap:12px;align-items:stretch}
+ #plate-review-page #plate-well-grid[data-capacity="96"]:not([hidden]){--pitch:clamp(30px,min(calc((66cqw - 84px)/12),5vh),42px)}
+ #plate-review-page .plate-deck:has([data-capacity="96"]) .plate-probe{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:10px;padding:13px}
+ #plate-review-page .plate-deck:has([data-capacity="96"]) .plate-decisions button{font-size:12px}
+ #plate-review-page .plate-deck:has([data-capacity="96"]) .plate-read-head>span:first-child{display:none}
+ #plate-review-page .plate-deck:has([data-capacity="96"]) .plate-reads{gap:10px}
+ #plate-review-page .plate-deck:has([data-capacity="96"]) .plate-reads>span{display:grid;flex:1;gap:4px}
+ #plate-review-page .plate-deck:has([data-capacity="96"]) .plate-reads strong{font-size:19px;margin:0}
+ #plate-review-page .plate-deck:has([data-capacity="96"]) #plate-open-sample{flex-basis:100%}
+}
+@container plate-form (max-width:695px){
+ #plate-review-page #plate-well-tip{display:none}
+ #plate-review-page #plate-tally{margin-right:auto}
+ #plate-review-page .plate-key{gap:12px}
+}
+@media(min-height:821px) and (max-height:925px){
+ #plate-review-page .plate-review-form-footer{position:static}
+}
+#plate-review-page #plate-review-record-identity{margin-left:auto}
+#main-workspace #plate-review-page #plate-review-jump{min-height:30px;padding:5px 10px;color:var(--green);background:var(--st-tint);border-color:var(--pl-edge);font-size:12px}
+#plate-review-page:not([data-dirty=true]) #plate-review-jump{display:none}

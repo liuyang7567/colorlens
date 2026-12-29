@@ -126,14 +126,14 @@
       const begin = off + 30 + u162(off + 26) + u162(off + 28);
       let data = bytes.slice(begin, begin + compressed);
       if (method) {
-        const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+        const reader2 = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
         data = new Uint8Array(size);
         let n = 0;
         for (; ; ) {
-          const { value, done } = await reader.read();
+          const { value, done } = await reader2.read();
           if (done) break;
           if (n + value.length > size) {
-            await reader.cancel();
+            await reader2.cancel();
             throw Error("\u5DE5\u4F5C\u7C3F\u5927\u5C0F\u5F02\u5E38\u3002");
           }
           data.set(value, n);
@@ -1585,7 +1585,7 @@
   var fileId = (value) => "./" + value.split("/").map(encodeURIComponent).join("/");
   var supported = /\.(jpe?g|png|webp|csv|pdf|txt|md|xlsx|docx|pptx|json|zip)$/i;
   function validPath(value) {
-    check(typeof value === "string" && value.length <= 1e3 && !value.startsWith("/") && !value.includes("\\") && !/[\x00-\x1f\x7f]/.test(value) && !value.split("/").some((part) => part === "." || part === "..") && !/^[a-z]:/i.test(value), "ELN \u8DEF\u5F84\u65E0\u6548\u3002");
+    check(typeof value === "string" && value.length <= 1e3 && !value.startsWith("/") && !value.includes("\\") && !/[\x00-\x1f\x7f]/.test(value) && !value.split("/").some((part3) => part3 === "." || part3 === "..") && !/^[a-z]:/i.test(value), "ELN \u8DEF\u5F84\u65E0\u6548\u3002");
     return value;
   }
   function unpackEln(bytes) {
@@ -1668,8 +1668,8 @@
       const stripped = id.startsWith("./") ? id.slice(2) : id;
       let decoded;
       try {
-        decoded = stripped.split("/").map((part) => {
-          const value = decodeURIComponent(part);
+        decoded = stripped.split("/").map((part3) => {
+          const value = decodeURIComponent(part3);
           check(!value.includes("/") && !value.includes("\\"), "ELN \u7F16\u7801\u8DEF\u5F84\u65E0\u6548\u3002");
           return value;
         }).join("/");
@@ -1695,8 +1695,8 @@
         check(node5 && !visited.has(node5["@id"]), "ELN \u5F15\u7528\u5FAA\u73AF\u6216\u7F3A\u5931\u8282\u70B9\u3002");
         visited.add(node5["@id"]);
         check(visited.size <= 5e3, "ELN \u5F15\u7528\u8FC7\u591A\u3002");
-        for (const part of node5.hasPart || []) {
-          const child = nodes.get(part["@id"]);
+        for (const part3 of node5.hasPart || []) {
+          const child = nodes.get(part3["@id"]);
           check(child, "ELN \u5F15\u7528\u4E0D\u5B58\u5728\u3002");
           if (hasType(child, "File")) {
             check(verified.has(child["@id"]), "ELN \u9644\u4EF6\u672A\u6821\u9A8C\u3002");
@@ -1845,7 +1845,7 @@
     const files = unzipSync(bytes, { filter: (file) => {
       count++;
       total += file.originalSize;
-      if (count > 5e3 || total > 256 * 1048576 || file.originalSize > 32 * 1048576 || !file.name || file.name.startsWith("/") || file.name.includes("\\") || file.name.split("/").some((part) => part === ".." || part === ".") || file.name.includes("\0")) throw new Error("\u5907\u4EFD\u6587\u4EF6\u8DEF\u5F84\u3001\u6570\u91CF\u6216\u89E3\u538B\u5927\u5C0F\u65E0\u6548\u3002");
+      if (count > 5e3 || total > 256 * 1048576 || file.originalSize > 32 * 1048576 || !file.name || file.name.startsWith("/") || file.name.includes("\\") || file.name.split("/").some((part3) => part3 === ".." || part3 === ".") || file.name.includes("\0")) throw new Error("\u5907\u4EFD\u6587\u4EF6\u8DEF\u5F84\u3001\u6570\u91CF\u6216\u89E3\u538B\u5927\u5C0F\u65E0\u6548\u3002");
       return true;
     } });
     return files;
@@ -2339,9 +2339,9 @@
   function joined(parts) {
     const result = new Uint8Array(parts.reduce((n, b) => n + b.length, 0));
     let i = 0;
-    for (const part of parts) {
-      result.set(part, i);
-      i += part.length;
+    for (const part3 of parts) {
+      result.set(part3, i);
+      i += part3.length;
     }
     return result;
   }
@@ -2447,8 +2447,8 @@
       pos = end;
     };
     try {
-      const reader = { "image/png": png, "image/jpeg": jpeg, "image/webp": webp }[format3.mime];
-      const { profile, declared } = reader(bytes, omit);
+      const reader2 = { "image/png": png, "image/jpeg": jpeg, "image/webp": webp }[format3.mime];
+      const { profile, declared } = reader2(bytes, omit);
       if (!profile) {
         valid(!format3.hasIcc);
         return { bytes, color: declared ? { status: "srgb-declared", working_space: "sRGB", verified: true, label: "\u6E90\u6587\u4EF6\u58F0\u660E sRGB" } : { status: "srgb-assumed", working_space: "sRGB", verified: false, label: "\u672A\u5D4C\u5165 ICC \xB7 \u5047\u5B9A sRGB \xB7 \u4EC5\u5B9A\u6027\u590D\u6838" } };
@@ -3576,8 +3576,8 @@
     appendText(target, "p", `${result.simulated ? "\u6A21\u62DF\u6570\u636E \xB7 " : ""}${result.assay.name} \xB7 ${record.created_at} \xB7 ${result.algorithm}`);
     const metadata = document.createElement("dl");
     metadata.className = "analysis-snapshot-meta";
-    const labels2 = { date: "\u5B9E\u9A8C\u65E5\u671F", operator: "\u64CD\u4F5C\u8005", manufacturer: "\u5382\u5BB6", catalog_number: "\u8D27\u53F7", species: "\u7269\u79CD", lot: "\u6279\u53F7", protocol_version: "\u8BF4\u660E\u4E66\u7248\u672C", device: "\u8BBE\u5907", lighting: "\u5149\u7167", reaction_time: "\u53CD\u5E94\u65F6\u95F4", notes: "\u5907\u6CE8" };
-    for (const [key, label] of Object.entries(labels2)) if (record.experiment[key]) {
+    const labels3 = { date: "\u5B9E\u9A8C\u65E5\u671F", operator: "\u64CD\u4F5C\u8005", manufacturer: "\u5382\u5BB6", catalog_number: "\u8D27\u53F7", species: "\u7269\u79CD", lot: "\u6279\u53F7", protocol_version: "\u8BF4\u660E\u4E66\u7248\u672C", device: "\u8BBE\u5907", lighting: "\u5149\u7167", reaction_time: "\u53CD\u5E94\u65F6\u95F4", notes: "\u5907\u6CE8" };
+    for (const [key, label] of Object.entries(labels3)) if (record.experiment[key]) {
       appendText(metadata, "dt", label);
       appendText(metadata, "dd", record.experiment[key]);
     }
@@ -3834,9 +3834,9 @@
       for (const record of visible) {
         const date = dateFormat.format(new Date(record.created_at));
         if (date !== previousDate) {
-          const day = make("h2", date, "snapshot-day");
+          const day2 = make("h2", date, "snapshot-day");
           group = make("section", null, "snapshot-day-group");
-          group.append(day);
+          group.append(day2);
           nodes.push(group);
           previousDate = date;
         }
@@ -4044,18 +4044,18 @@
       storageStatus.textContent = "\u6B63\u5728\u8BFB\u53D6\u672C\u673A\u7528\u91CF\u2026";
       storageRetry.setAttribute("aria-disabled", "true");
       dataPath.hidden = true;
-      for (const { text: text2, meter } of usageRows) {
+      for (const { text: text2, meter: meter2 } of usageRows) {
         text2.textContent = "\u2014";
-        meter.hidden = true;
+        meter2.hidden = true;
       }
       try {
         await window.ColorLensCloud.ready;
         const info = await request("/api/notebook/info");
         if (ticket !== storageRequest) return;
-        for (const { key, text: text2, meter } of usageRows) {
-          text2.textContent = `\u5DF2\u7528 ${(info[key] / 1048576).toFixed(2)} / ${meter.max / 1048576} MB`;
-          meter.value = Math.min(info[key], meter.max);
-          meter.hidden = false;
+        for (const { key, text: text2, meter: meter2 } of usageRows) {
+          text2.textContent = `\u5DF2\u7528 ${(info[key] / 1048576).toFixed(2)} / ${meter2.max / 1048576} MB`;
+          meter2.value = Math.min(info[key], meter2.max);
+          meter2.hidden = false;
         }
         pathInput.value = info.data_directory;
         dataPath.hidden = false;
@@ -6316,6 +6316,832 @@
     return { open, mayReplace, leave };
   }
 
+  // engine/web/equipment-schedule.mjs
+  var minute = 6e4;
+  var halfHour = 30 * minute;
+  var day = 864e5;
+  var pad = (n) => String(n).padStart(2, "0");
+  function localInput(value) {
+    const d = new Date(value);
+    return new Date(d.getTime() - d.getTimezoneOffset() * minute).toISOString().slice(0, 16);
+  }
+  var dateKey = (value) => localInput(value).slice(0, 10);
+  var moveDate = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  var weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short" });
+  var shortDate = (d) => d.getMonth() + 1 + "\u6708" + d.getDate() + "\u65E5";
+  var clock = (t) => localInput(t).slice(11);
+  var intersects = (a, b, start, end) => a < end && b > start;
+  var labels2 = { past: "\u5DF2\u8FC7\u671F", busy: "\u5DF2\u5360\u7528", mine: "\u6211\u7684\u9884\u7EA6", using: "\u4F7F\u7528\u4E2D", maintenance: "\u7EF4\u62A4\u4E2D", retired: "\u5DF2\u9000\u5F79", free: "\u7A7A\u95F2", invalid: "\u4E0D\u53EF\u7528" };
+  var canEdit = (device) => ["owner", "editor"].includes(device.role);
+  var canReserve = (device) => canEdit(device) && device.status === "available";
+  function twoWeeks(now2) {
+    const base = new Date(now2);
+    return Array.from({ length: 14 }, (_, i) => moveDate(base, i));
+  }
+  function scheduleProblem(device, start, end, now2, manual = false) {
+    if (!device || !canEdit(device)) return "\u53EA\u8BFB\u6743\u9650\uFF0C\u65E0\u6CD5\u9884\u7EA6\u3002";
+    if (device.status !== "available") return "\u8BBE\u5907" + (labels2[device.status] || "\u4E0D\u53EF\u7528") + "\uFF0C\u65E0\u6CD5\u9884\u7EA6\u3002";
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return "\u8BF7\u9009\u62E9\u5B8C\u6574\u7684\u8D77\u6B62\u65F6\u95F4\u3002";
+    if (end <= start) return "\u7ED3\u675F\u65F6\u95F4\u5E94\u665A\u4E8E\u5F00\u59CB\u65F6\u95F4\u3002";
+    if (start < now2 - (manual ? 15 * minute : 0) || end <= now2) return "\u65F6\u6BB5\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002";
+    if (start > now2 + 365 * day) return "\u5F00\u59CB\u65F6\u95F4\u987B\u5728\u672A\u6765\u4E00\u5E74\u5185\u3002";
+    if (end - start < minute || end - start > 7 * day) return "\u65F6\u957F\u987B\u5728 1 \u5206\u949F\u81F3 7 \u5929\u4E4B\u95F4\u3002";
+    if (!manual && end > moveDate(new Date(now2), 14).getTime()) return "\u8D85\u51FA\u4E24\u5468\u8303\u56F4\uFF0C\u8BF7\u7F29\u77ED\u65F6\u957F\u6216\u6539\u7528\u81EA\u7531\u65F6\u95F4\u3002";
+    const conflict = device.bookings.find((b) => b.status === "confirmed" && intersects(b.starts_at, b.ends_at, start, end));
+    if (conflict) return "\u4E0E " + shortDate(new Date(conflict.starts_at)) + " " + clock(conflict.starts_at) + " \u7684\u9884\u7EA6\u51B2\u7A81\uFF0C\u8BF7\u6362\u65F6\u95F4\u3002";
+    return "";
+  }
+  function slotState(device, start, now2) {
+    if (device.status !== "available") return device.status === "maintenance" ? "maintenance" : "retired";
+    if (!Number.isFinite(start)) return "invalid";
+    let occupied = "";
+    for (const booking of device.bookings) {
+      if (booking.status !== "confirmed" || !intersects(booking.starts_at, booking.ends_at, start, start + halfHour)) continue;
+      if (booking.started_at != null) return "using";
+      if (booking.owner === device.user_id) occupied = "mine";
+      else if (!occupied) occupied = "busy";
+    }
+    if (occupied) return occupied;
+    return start < now2 ? "past" : "free";
+  }
+  function parseLocal(value) {
+    const t = Date.parse(value);
+    return Number.isFinite(t) && localInput(t) === value ? t : NaN;
+  }
+  var paths = {
+    back: "M20 12H4m7-7-7 7 7 7",
+    calendar: "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h1m3 0h1m3 0h1m-9 3h1m3 0h1",
+    check: "m4 12 5 5L20 6",
+    clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+    refresh: "M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5M4 13a8 8 0 0 0 14 5l3-3m0 5v-5h-5",
+    lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
+    tool: "M20 4l-5 5-2-2 4-5a6 6 0 0 0-7 7l-7 8a2.8 2.8 0 0 0 4 4l8-7a6 6 0 0 0 5-10z",
+    list: "M8 6h13M8 12h13M8 18h13M3 6h1m-1 6h1m-1 6h1"
+  };
+  var scheduleIcon = (name) => `<svg class="eq-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+  var scheduleMarkup = `
+  <section id="equipment-schedule" aria-labelledby="equipment-schedule-title">
+    <div class="eq-week">
+      <div class="eq-period">
+        <h3 id="equipment-schedule-title">${scheduleIcon("calendar")}\u9884\u7EA6\u5468\u5386</h3>
+        <span id="equipment-schedule-range"></span>
+        <div class="eq-switch" role="group" aria-label="\u4ECE\u4ECA\u5929\u8D77\u7684\u4E24\u5468">
+          <button type="button" data-week="0" id="equipment-schedule-week-0">\u7B2C 1 \u5468</button>
+          <button type="button" data-week="1" id="equipment-schedule-week-1">\u7B2C 2 \u5468</button>
+        </div>
+      </div>
+      <div id="equipment-schedule-scroll">
+        <table id="equipment-schedule-grid" aria-label="\u672C\u673A\u65F6\u95F4\uFF0C\u6BCF\u683C 30 \u5206\u949F\uFF0C\u65B9\u5411\u952E\u79FB\u52A8\uFF0C\u56DE\u8F66\u9009\u62E9">
+          <thead></thead><tbody></tbody>
+        </table>
+      </div>
+      <div class="eq-legend">
+        <span data-key="free">\u7A7A\u95F2</span><span data-key="past">\u5DF2\u8FC7</span><span data-key="selected">\u9009\u4E2D</span><span data-key="mine">\u6211\u7684\u9884\u7EA6</span>
+        <span data-key="busy">\u5360\u7528</span><span data-key="using">\u4F7F\u7528\u4E2D</span><span data-key="maintenance">\u7EF4\u62A4</span>
+        <button id="equipment-schedule-now" type="button">${scheduleIcon("clock")}\u6B64\u523B</button>
+      </div>
+    </div>
+    <aside class="eq-confirm" aria-label="\u9884\u7EA6\u786E\u8BA4">
+      <form id="equipment-book-form" novalidate>
+        <div class="eq-confirm-head">
+          <h3>\u786E\u8BA4\u9884\u7EA6</h3>
+          <button type="button" id="equipment-book-free" aria-expanded="false" aria-controls="equipment-book-times">\u81EA\u7531\u65F6\u95F4</button>
+        </div>
+        <div class="eq-choice">
+          <strong id="equipment-book-device"></strong>
+          <span id="equipment-book-date"></span>
+          <b id="equipment-book-range"></b>
+          <button type="button" class="button secondary" id="equipment-book-return-week" hidden>\u8FD4\u56DE\u6240\u9009\u5468</button>
+        </div>
+        <div id="equipment-book-times" hidden>
+          <label>\u5F00\u59CB\u65F6\u95F4<input id="equipment-book-start" type="datetime-local" required></label>
+          <label>\u7ED3\u675F\u65F6\u95F4<input id="equipment-book-end" type="datetime-local" required></label>
+          <small>\u53EF\u8865\u767B 15 \u5206\u949F\u5185\u5F00\u59CB\u4E14\u5C1A\u672A\u7ED3\u675F\u7684\u65F6\u6BB5\u3002\u70B9\u5468\u5386\u5C06\u91CD\u65B0\u9009\u62E9 30 \u5206\u949F\u3002</small>
+        </div>
+        <div id="equipment-book-presets">
+          <span>\u4F7F\u7528\u65F6\u957F <small>\u5206\u949F</small></span>
+          <div id="equipment-book-duration" class="eq-switch" role="group" aria-label="\u4F7F\u7528\u65F6\u957F\uFF08\u5206\u949F\uFF09">
+            ${[30, 60, 90, 120, "custom"].map((n) => `<button type="button" data-duration="${n}">${n === "custom" ? "\u81EA\u5B9A\u4E49" : n}</button>`).join("")}
+          </div>
+          <label id="equipment-custom-field" hidden>\u81EA\u5B9A\u4E49\u5206\u949F\u6570<input type="number" min="1" max="10080" step="1" id="equipment-book-custom" value="150"></label>
+        </div>
+        <label>\u9884\u7EA6\u7528\u9014 <small>\u9009\u586B</small><textarea id="equipment-book-purpose" maxlength="500" rows="2" placeholder="\u586B\u5199\u672C\u6B21\u4F7F\u7528\u76EE\u7684"></textarea></label>
+        <label id="equipment-entry-field">\u5173\u8054\u5B9E\u9A8C <small>\u9009\u586B</small><select id="equipment-book-entry"><option value="">\u6682\u4E0D\u5173\u8054</option></select></label>
+        <div class="eq-submit">
+          <p id="equipment-book-hint" role="status" aria-live="polite"></p>
+          <button type="submit" class="button primary" id="equipment-book-save" disabled>${scheduleIcon("check")}\u786E\u8BA4\u9884\u7EA6</button>
+        </div>
+      </form>
+      <div id="equipment-book-locked" hidden>
+        ${scheduleIcon("lock")}<h3></h3><p></p>
+        <button type="button" class="button secondary" id="equipment-locked-manage">\u8BBE\u5907\u7EF4\u62A4</button>
+      </div>
+    </aside>
+  </section>`;
+  var byId = (id) => document.getElementById("equipment-" + id);
+  function part(parent, tag3, text2) {
+    const el = document.createElement(tag3);
+    if (text2 !== void 0) el.textContent = text2;
+    parent.append(el);
+    return el;
+  }
+  function mountSchedule(page, { changed, isCurrent }) {
+    const root = byId("schedule"), table3 = byId("schedule-grid"), scroll = byId("schedule-scroll");
+    const form = byId("book-form"), start = byId("book-start"), end = byId("book-end");
+    const entry = byId("book-entry"), custom = byId("book-custom"), hint = byId("book-hint");
+    const weeks = root.querySelectorAll("[data-week]"), durations = root.querySelectorAll("[data-duration]");
+    let device, dates, week = 0, mode = "30", manual = false, cells = [], ticker, receipt = "";
+    const live = () => device && isCurrent(device) && !page.inert && !page.hidden && !root.closest("[hidden]");
+    const duration = () => Number(mode === "custom" ? custom.value : mode);
+    const validLength = () => Number.isInteger(duration()) && duration() > 0 && duration() <= 10080;
+    const toEnd = (at) => Number.isFinite(at) && validLength() ? localInput(at + duration() * minute) : "";
+    function outsideWeek(from, until) {
+      const first2 = dates[week * 7];
+      return !manual && until > from && !intersects(from, until, +first2, +moveDate(first2, 7));
+    }
+    function problem(now2) {
+      if (!manual && !validLength()) return "\u8BF7\u8F93\u5165 1 \u81F3 10080 \u4E4B\u95F4\u7684\u6574\u6570\u5206\u949F\u6570\u3002";
+      if (!start.value && !manual) return "\u70B9\u9009\u7A7A\u95F2\u683C\uFF0C\u6BCF\u683C 30 \u5206\u949F\u3002";
+      if (!manual && end.value !== toEnd(parseLocal(start.value))) return "\u8BF7\u91CD\u65B0\u9009\u62E9\u5F00\u59CB\u65F6\u6BB5\u3002";
+      const from = parseLocal(start.value), until = parseLocal(end.value);
+      const invalid = scheduleProblem(device, from, until, now2, manual);
+      if (invalid) return invalid;
+      if (outsideWeek(from, until)) return "\u6240\u9009\u65F6\u6BB5\u4E0D\u5728\u5F53\u524D\u5468\uFF0C\u8BF7\u8FD4\u56DE\u6838\u5BF9\u6216\u91CD\u65B0\u9009\u65F6\u3002";
+      if (entry.selectedOptions[0]?.dataset.stale) return "\u5173\u8054\u5B9E\u9A8C\u6709\u53D8\u52A8\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u53D6\u6D88\u5173\u8054\u3002";
+      return "";
+    }
+    function update(now2 = Date.now()) {
+      const from = parseLocal(start.value), until = parseLocal(end.value), issue = problem(now2);
+      const ready2 = Number.isFinite(from), complete = ready2 && until > from;
+      const display = byId("book-range");
+      const away = outsideWeek(from, until);
+      const index = away ? dates.findIndex((d) => dateKey(d) === dateKey(from)) : -1;
+      const back = byId("book-return-week");
+      back.hidden = index < 0;
+      if (index >= 0) back.textContent = "\u8FD4\u56DE\u7B2C " + (Math.floor(index / 7) + 1) + " \u5468\u6838\u5BF9";
+      byId("book-date").textContent = ready2 ? (away ? "\u5DF2\u9009 \xB7 " : "") + dateKey(from) + "  " + weekday.format(from) : "\u672C\u673A\u65F6\u95F4";
+      display.textContent = complete ? clock(from) + " \u2013 " + (dateKey(from) !== dateKey(until) ? shortDate(new Date(until)) + " " : "") + clock(until) : manual ? "\u586B\u5199\u8D77\u6B62\u65F6\u95F4" : "\u8BF7\u9009\u62E9\u65F6\u6BB5";
+      display.classList.toggle("eq-prompt", !complete);
+      byId("book-save").disabled = !!issue;
+      hint.textContent = receipt || issue || (until - from) / minute + " \u5206\u949F \xB7 \u65F6\u6BB5\u53EF\u9884\u7EA6";
+      hint.dataset.tone = receipt ? "saved" : issue ? ready2 || !validLength() ? "error" : "quiet" : "ok";
+      byId("book-free").setAttribute("aria-expanded", String(manual));
+      byId("book-free").textContent = manual ? "\u5468\u5386\u9009\u65F6" : "\u81EA\u7531\u65F6\u95F4";
+      byId("book-times").hidden = !manual;
+      byId("book-presets").hidden = manual;
+      byId("custom-field").hidden = mode !== "custom";
+      for (const b of durations) b.setAttribute("aria-pressed", String(b.dataset.duration === mode));
+      for (const b of weeks) {
+        const i = Number(b.dataset.week);
+        b.setAttribute("aria-pressed", String(i === week));
+        b.classList.toggle("eq-has-choice", complete && dates.slice(i * 7, i * 7 + 7).some((d) => dateKey(d) === dateKey(from)));
+      }
+      const previous = [];
+      let firstAvailable, selectedStart, tab;
+      for (const { button: button4, t, col, row } of cells) {
+        const state2 = slotState(device, t, now2);
+        const on = complete && intersects(t, t + halfHour, from, until);
+        const first2 = on && from >= t, last = on && until <= t + halfHour;
+        const blocked = state2 === "free" && (!canEdit(device) || !manual && validLength() && duration() !== 30 && scheduleProblem(device, t, t + duration() * minute, now2));
+        const label = labels2[state2];
+        let text2 = "";
+        if (on && !issue) text2 = first2 ? clock(from) : last ? clock(until) : "\xB7";
+        else if (on && issue) text2 = "\u51B2\u7A81";
+        else if (state2 !== "free" && state2 !== "past" && (previous[col] !== state2 || row % 8 === 0)) text2 = label;
+        if (button4.textContent !== text2) button4.textContent = text2;
+        previous[col] = state2;
+        button4.dataset.state = state2;
+        button4.disabled = state2 !== "free" || !!blocked;
+        button4.setAttribute("aria-pressed", String(on));
+        button4.classList.toggle("eq-first", first2);
+        button4.classList.toggle("eq-last", last);
+        button4.classList.toggle("eq-invalid", on && !!issue);
+        const reason = on ? issue || "\u5DF2\u9009\u62E9" : blocked === true ? "\u53EA\u8BFB" : blocked || (manual && state2 === "free" ? "\u5207\u6362\u5230\u5468\u5386\u5E76\u9009\u62E9 30 \u5206\u949F" : label);
+        button4.title = button4.dataset.date + " " + button4.dataset.time + " \xB7 " + reason;
+        button4.setAttribute("aria-label", button4.title);
+        if (!button4.disabled) {
+          if (!firstAvailable && row >= 16) firstAvailable = button4;
+          if (first2) selectedStart = button4;
+          if (button4 === document.activeElement) tab = button4;
+        }
+        button4.tabIndex = -1;
+      }
+      const focus = tab || selectedStart || firstAvailable || table3.querySelector("button:enabled");
+      if (focus) focus.tabIndex = 0;
+    }
+    function scrollToRow(row) {
+      const tr = table3.tBodies[0].rows[Math.max(0, row)];
+      if (tr) scroll.scrollTop = tr.offsetTop - table3.tHead.offsetHeight;
+    }
+    function renderWeek(position = true) {
+      const shown = dates.slice(week * 7, week * 7 + 7), first2 = shown[0], last = shown[6];
+      const title = first2.getFullYear() + " \u5E74 " + shortDate(first2) + " \u2013 " + (last.getFullYear() !== first2.getFullYear() ? last.getFullYear() + " \u5E74 " : "") + shortDate(last);
+      byId("schedule-range").textContent = title;
+      root.dataset.weekIndex = String(week);
+      const header = document.createElement("tr");
+      part(header, "th", "\u65F6\u95F4").scope = "col";
+      for (const d of shown) {
+        const th = part(header, "th");
+        th.scope = "col";
+        th.dataset.date = dateKey(d);
+        const today = +d === +dates[0];
+        if (today) th.setAttribute("aria-current", "date");
+        part(th, "span", today ? "\u4ECA\u5929" : weekday.format(d));
+        part(th, "b", pad(d.getMonth() + 1) + "/" + pad(d.getDate()));
+      }
+      table3.tHead.replaceChildren(header);
+      const rows2 = document.createDocumentFragment();
+      cells = [];
+      for (let row = 0; row < 48; row++) {
+        const time = pad(Math.floor(row / 2)) + ":" + (row % 2 ? "30" : "00");
+        const tr = part(rows2, "tr");
+        part(tr, "th", time).scope = "row";
+        shown.forEach((d, col) => {
+          const button4 = part(part(tr, "td"), "button");
+          button4.type = "button";
+          button4.className = "equipment-slot";
+          button4.dataset.date = dateKey(d);
+          button4.dataset.time = time;
+          button4.dataset.slot = button4.dataset.date + "T" + time;
+          cells.push({ button: button4, t: parseLocal(button4.dataset.slot), col, row });
+        });
+      }
+      table3.tBodies[0].replaceChildren(rows2);
+      update();
+      if (position) {
+        const selected = cells.find((c) => c.button.classList.contains("eq-first")) || cells.find((c) => c.button.getAttribute("aria-pressed") === "true");
+        scrollToRow(selected ? selected.row - 2 : 16);
+      }
+    }
+    function edited() {
+      receipt = "";
+      form.querySelector(":scope > .spectral-form-error")?.remove();
+      changed();
+    }
+    function choose(at, fromAgenda = false) {
+      if (!live() || !canReserve(device)) return false;
+      if (fromAgenda || manual || !validLength()) mode = "30";
+      const now2 = Date.now(), stop = at + duration() * minute;
+      const index = twoWeeks(now2).findIndex((d) => dateKey(d) === dateKey(at));
+      const outside = fromAgenda && index < 0;
+      if (slotState(device, at, now2) !== "free" || scheduleProblem(device, at, stop, now2, outside)) {
+        update(now2);
+        return false;
+      }
+      manual = outside;
+      start.value = localInput(at);
+      end.value = localInput(stop);
+      edited();
+      if (index >= 0 && Math.floor(index / 7) !== week) {
+        week = Math.floor(index / 7);
+        renderWeek();
+      } else update(now2);
+      if (!fromAgenda && matchMedia("(max-width:1070px)").matches) {
+        form.scrollIntoView({ block: "nearest" });
+      }
+      if (fromAgenda) {
+        const row = cells.find((c) => c.t === at)?.row;
+        if (row != null) scrollToRow(row - 2);
+        form.scrollIntoView({ block: "center" });
+        byId("book-purpose").focus({ preventScroll: true });
+      }
+      return true;
+    }
+    table3.onclick = (event) => {
+      const hit = event.target.closest("[data-slot]");
+      if (hit && !hit.disabled) choose(parseLocal(hit.dataset.slot));
+    };
+    table3.onkeydown = (event) => {
+      const step = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!step || !live()) return;
+      const current = cells.findIndex((c) => c.button === event.target);
+      if (current === -1) return;
+      event.preventDefault();
+      for (let i = current + step; cells[i]; i += step) {
+        if (Math.abs(step) === 1 && cells[i].row !== cells[current].row) break;
+        if (cells[i].button.disabled) continue;
+        event.target.tabIndex = -1;
+        cells[i].button.tabIndex = 0;
+        const next = cells[i].button;
+        next.focus({ preventScroll: true });
+        const bounds = scroll.getBoundingClientRect(), rect = next.getBoundingClientRect();
+        const top = bounds.top + table3.tHead.offsetHeight + 1;
+        if (rect.top < top) scroll.scrollTop -= top - rect.top;
+        else if (rect.bottom > bounds.top + scroll.clientHeight) scroll.scrollTop += rect.bottom - bounds.top - scroll.clientHeight + 1;
+        next.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
+        break;
+      }
+    };
+    for (const button4 of weeks) button4.onclick = () => {
+      if (!live()) return;
+      week = Number(button4.dataset.week);
+      dates = twoWeeks(Date.now());
+      renderWeek();
+    };
+    byId("book-return-week").onclick = () => {
+      if (!live() || form.hidden || manual) return;
+      dates = twoWeeks(Date.now());
+      const from = parseLocal(start.value);
+      const day2 = Number.isFinite(from) ? dates.findIndex((d) => dateKey(d) === dateKey(from)) : -1;
+      if (day2 >= 0) week = Math.floor(day2 / 7);
+      renderWeek();
+      const selected = cells.find((c) => c.button.classList.contains("eq-first") && !c.button.disabled);
+      const target = selected?.button || weeks[week];
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    byId("schedule-now").onclick = () => {
+      if (!live()) return;
+      week = 0;
+      dates = twoWeeks(Date.now());
+      renderWeek(false);
+      const now2 = /* @__PURE__ */ new Date();
+      scrollToRow(now2.getHours() * 2 + Math.floor(now2.getMinutes() / 30) - 1);
+    };
+    for (const button4 of durations) button4.onclick = () => {
+      if (!live() || form.hidden) return;
+      mode = button4.dataset.duration;
+      if (start.value) {
+        end.value = toEnd(parseLocal(start.value));
+        edited();
+      }
+      update();
+      if (mode === "custom") custom.focus();
+    };
+    byId("book-free").onclick = () => {
+      if (!live() || form.hidden) return;
+      manual = !manual;
+      if (!manual && start.value) {
+        const minutes = (parseLocal(end.value) - parseLocal(start.value)) / minute;
+        if (Number.isInteger(minutes) && minutes >= 1 && minutes <= 10080) {
+          mode = [30, 60, 90, 120].includes(minutes) ? String(minutes) : "custom";
+          if (mode === "custom") custom.value = String(minutes);
+        }
+      }
+      update();
+      if (manual) start.focus();
+    };
+    form.addEventListener("input", (event) => {
+      if (!live() || form.hidden) return;
+      edited();
+      if (event.target === custom) end.value = toEnd(parseLocal(start.value));
+      if (event.target === start || event.target === end) manual = true;
+      if (event.target !== byId("book-purpose") || hint.dataset.tone === "saved") update();
+    });
+    entry.addEventListener("change", () => {
+      if (live()) {
+        edited();
+        update();
+      }
+    });
+    byId("locked-manage").onclick = () => byId("see-admin").click();
+    function tick() {
+      if (!live() || document.hidden) return;
+      if (dateKey(dates[0]) !== dateKey(Date.now())) {
+        dates = twoWeeks(Date.now());
+        renderWeek(false);
+      } else update();
+    }
+    function clear() {
+      clearInterval(ticker);
+      device = null;
+      receipt = "";
+      form.reset();
+      table3.tBodies[0].replaceChildren();
+      cells = [];
+    }
+    function show(record, { keepDraft = false, savedAt } = {}) {
+      const same = device?.id === record.id, keep = same && keepDraft;
+      const top = scroll.scrollTop;
+      device = record;
+      if (!keep) {
+        form.reset();
+        start.value = end.value = "";
+        mode = "30";
+        manual = false;
+      }
+      receipt = savedAt ? "\u5DF2\u4FDD\u5B58 " + dateKey(savedAt) + " " + clock(savedAt) + " \u7684\u9884\u7EA6\u3002" : "";
+      const locked = byId("book-locked");
+      form.hidden = !canReserve(device);
+      locked.hidden = !form.hidden;
+      if (form.hidden) {
+        locked.querySelector("h3").textContent = canEdit(device) ? labels2[device.status] : "\u4EC5\u53EF\u67E5\u770B";
+        locked.querySelector("p").textContent = canEdit(device) ? "\u6B64\u8BBE\u5907\u6682\u505C\u9884\u7EA6\u3002\u8BF7\u6838\u5BF9\u8BBE\u5907\u8D44\u6599\u548C\u7EF4\u62A4\u8BB0\u5F55\u3002" : "\u4F60\u53EF\u4EE5\u67E5\u770B\u6B64\u8BBE\u5907\u7684\u9884\u7EA6\u5B89\u6392\u3002";
+        byId("locked-manage").hidden = device.role !== "owner";
+      }
+      byId("entry-field").hidden = !!device.team_id;
+      byId("book-device").textContent = device.code + " \xB7 " + device.name;
+      byId("book-device").title = byId("book-device").textContent;
+      dates = twoWeeks(Date.now());
+      if (!same) week = 0;
+      if (savedAt) {
+        const i = dates.findIndex((d) => dateKey(d) === dateKey(savedAt));
+        if (i >= 0) week = Math.floor(i / 7);
+      }
+      renderWeek(!same);
+      if (same) scroll.scrollTop = top;
+      if (savedAt) {
+        const row = cells.find((c) => c.t <= savedAt && c.t + halfHour > savedAt)?.row;
+        if (row != null) scrollToRow(row - 2);
+      }
+      clearInterval(ticker);
+      ticker = setInterval(tick, 3e4);
+    }
+    function read(record) {
+      if (device !== record || !isCurrent(record) || form.hidden || page.hidden || root.closest("[hidden]"))
+        throw new Error("\u8BBE\u5907\u5DF2\u5207\u6362\uFF0C\u8BF7\u6838\u5BF9\u5F53\u524D\u8BBE\u5907\u3002");
+      const now2 = Date.now();
+      if (!manual && dateKey(dates[0]) !== dateKey(now2)) {
+        dates = twoWeeks(now2);
+        renderWeek();
+        throw new Error(problem(now2) || "\u65E5\u671F\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u6838\u5BF9\u66F4\u65B0\u540E\u7684\u5468\u5386\u518D\u786E\u8BA4\u9884\u7EA6\u3002");
+      }
+      const issue = problem(now2);
+      if (issue) {
+        update();
+        throw new Error(issue);
+      }
+      return { start: new Date(parseLocal(start.value)).toISOString(), end: new Date(parseLocal(end.value)).toISOString() };
+    }
+    return { show, read, choose, clear, update };
+  }
+
+  // engine/web/equipment-gallery.mjs
+  var drawingId = 0;
+  function gradient(id, colours, direction = 'x2="0" y2="1"') {
+    const stops = colours.map((colour, i) => `<stop offset="${i / (colours.length - 1)}" stop-color="${colour}"/>`);
+    return `<linearGradient id="${id}" ${direction}>${stops.join("")}</linearGradient>`;
+  }
+  var diagonal = 'x2="1" y2="1"';
+  var across = 'x2="1" y2="0"';
+  var finishes = `
+  ${gradient("porcelain", ["#ffffff", "#f1fcff", "#d7ecf6", "#b3d0e4"], diagonal)}
+  ${gradient("edge", ["#f8ffff", "#ffffff", "#deeff8", "#a5c3dd"])}
+  ${gradient("shade", ["#c3e1f0", "#8cadc8", "#668cae"], diagonal)}
+  ${gradient("ink", ["#487597", "#183c5b", "#102f48", "#071e34"])}
+  ${gradient("bezel", ["#7194ac", "#234b6a", "#0b263f", "#326285"], across)}
+  ${gradient("chrome", ["#476a89", "#c9ebf9", "#fff", "#adccde", "#5985a6", "#30516e", "#a2c6db"], across)}
+  ${gradient("window", ["#226886", "#0c3759", "#0e2948"], diagonal)}
+  <radialGradient id="ground">
+    <stop stop-color="#092743" stop-opacity=".46"/>
+    <stop offset=".62" stop-color="#23587f" stop-opacity=".25"/>
+    <stop offset="1" stop-color="#477c9d" stop-opacity="0"/>
+  </radialGradient>`;
+  var booth = `
+  <defs>
+    ${gradient("hood", ["#78e7e8", "#15b7b2", "#008881", "#045e71"])}
+    ${gradient("wall", ["#5891ad", "#c0e9f1", "#ecffff", "#aedbec"])}
+    ${gradient("bench", ["#a2c9de", "#f5ffff", "#d4e8f3"], diagonal)}
+  </defs>
+  <ellipse cx="119" cy="136" rx="116" ry="21" fill="url(#ground)"/>
+  <path d="M29 122v8q0 3 4 4l124 13q5 0 8-2l42-21v-9z" fill="url(#ink)"/>
+  <path d="M23 30q0-5 6-7L76 9q4-1 10 0l125 11q6 1 6 7v90q0 5-6 8l-46 21-141-16z" fill="url(#shade)" stroke="#6d9dbb"/>
+  <path d="M24 27 77 10q4-1 9-.5l125 11q5 1 3 2l-51 19z" fill="url(#porcelain)"/>
+  <path d="m169 46 48-19v10l-48 20zm1 90 47-21v5l-47 22z" fill="#406c8f" opacity=".5"/>
+  <path d="m182 57 23-10m-23 15 23-10m-23 15 23-10m-23 15 23-10m-23 15 23-10" fill="none" stroke="#446987" stroke-width="2.3" stroke-linecap="round"/>
+  <g transform="matrix(1 .098 0 1 22 24)">
+    <rect width="149" height="107" rx="5" fill="url(#edge)" stroke="#8cb1c7"/>
+    <path d="M1 6Q1 1 6 1h137q5 0 5 5v16H1z" fill="url(#hood)"/>
+    <path d="M2 4q1-3 6-3h134q5 0 5 4" stroke="#f7ffff" stroke-width="2" fill="none"/>
+    <rect x="9" y="7" width="31" height="10" rx="2" fill="url(#window)" stroke="#8df3ed"/>
+    <path d="M13 11h15m-15 3h8" stroke="#affffd" stroke-width="1.3"/>
+    <path d="M51 12h73" stroke="#044f63" stroke-width="8" stroke-dasharray="9 4"/>
+    <path d="M51 11h73" stroke="#dbffff" stroke-width="6" stroke-dasharray="9 4"/>
+    <circle cx="136" cy="12" r="5" fill="url(#ink)" stroke="#b5fbfb"/>
+    <path d="M2 4h94L68 21H2z" fill="white" opacity=".15"/>
+    <rect x="7" y="24" width="135" height="75" rx="2" fill="#2b516d"/>
+    <path d="M8 25h133v55H43L8 96z" fill="url(#wall)"/>
+    <path d="m8 25 35 10v44L8 96z" fill="url(#shade)"/>
+    <path d="m8 25 35 11h98V25z" fill="#56859f"/>
+    <path d="M15 27h123m-109 5h109" stroke="#dcffff" stroke-width="3.6"/>
+    <path d="M43 36h98v36L43 54z" fill="#fff" opacity=".27"/>
+    <path d="M43 79h98v19H8v-2z" fill="url(#bench)"/>
+    <path d="M39 86h80l-9 6H27z" fill="#688da7" opacity=".35"/>
+    <g transform="matrix(1 0 -.21 1 58 60)">
+      <rect x="-2" y="2" width="61" height="25" rx="2" fill="#6e879f"/>
+      <rect width="61" height="25" rx="2" fill="#fcffff" stroke="#aecbda"/>
+      <path d="M4 7h53M4 18h53" stroke="#244966" stroke-width="8" stroke-dasharray="9 2"/>
+      <path d="M4 7h9" stroke="#ed7889" stroke-width="8"/>
+      <path d="M15 7h9" stroke="#ffc05e" stroke-width="8"/>
+      <path d="M26 7h9" stroke="#55d5bc" stroke-width="8"/>
+      <path d="M37 7h9" stroke="#3aa7ed" stroke-width="8"/>
+      <path d="M48 7h9" stroke="#7d61cd" stroke-width="8"/>
+      <path d="M4 18h9" stroke="#dce5ec" stroke-width="8"/>
+      <path d="M15 18h9" stroke="#9bbace" stroke-width="8"/>
+      <path d="M26 18h9" stroke="#66839f" stroke-width="8"/>
+      <path d="M37 18h9" stroke="#35617e" stroke-width="8"/>
+    </g>
+    <path d="M7 99h135" stroke="#fff" stroke-width="2"/>
+  </g>`;
+  var cycler = `
+  <defs>
+    ${gradient("sapphire", ["#a6ebff", "#4aaff3", "#386fdf", "#2846a3", "#1b3976"])}
+    ${gradient("hinge", ["#4d90ee", "#284aa8", "#102e70"], diagonal)}
+  </defs>
+  <ellipse cx="121" cy="134" rx="109" ry="23" fill="url(#ground)"/>
+  <path d="M36 113v10q1 7 10 8l102 13q6 0 12-3l48-23v-10z" fill="url(#ink)"/>
+  <path d="M30 56 96 26l111 12q7 2 8 11l-1 61q0 6-8 10l-49 23-126-24Z" fill="url(#shade)" stroke="#6b94b9"/>
+  <path d="m169 100 35-16m-35 22 35-16m-35 22 35-16m-35 22 35-16m-35 22 35-16" stroke="#466c8d" stroke-width="2.7" stroke-linecap="round"/>
+  <path d="M29 57q1-9 13-8l112 12q9 1 9 11l-1 63q0 10-13 8L39 129q-9-1-9-10z" fill="url(#porcelain)" stroke="#8baecb"/>
+  <path d="M36 120q2 3 9 4l102 13q9 1 12-3" stroke="#a4c8de" fill="none" stroke-width="2"/>
+  <path d="M29 67 162 82l53-22v6l-52 22L29 73z" fill="#436a8c"/>
+  <path d="M29 55q-1-17 16-24L91 13q7-3 24-1l76 8q19 2 23 22l1 17-54 24L29 67z" fill="url(#hinge)" stroke="#4173b9"/>
+  <path d="M33 42q3-8 14-12l44-17q7-3 24-1l76 8q10 1 13 5l-56 21z" fill="url(#sapphire)"/>
+  <path d="M29 63V51q1-18 19-17l94 10q20 2 21 24v13L29 67z" fill="url(#sapphire)"/>
+  <path d="M30 58v-6q0-18 18-18l93 10q20 2 21 24" fill="none" stroke="#bceeff" stroke-width="2"/>
+  <path d="m52 31 46-17 61 6-51 20zm73 9 48-18 11 1-47 18z" fill="white" opacity=".32"/>
+  <path d="M31 50q3-12 12-12l46 5-25 23-33-4z" fill="#beedff" opacity=".22"/>
+  <path d="m62 61 67 8-3 8-58-7q-5-1-6-9Z" fill="#102f54"/>
+  <path d="m62 60 67 8" stroke="#92caff" stroke-width="2" stroke-linecap="round"/>
+  <path d="m55 79 75 8 11 39-3 5-91-11-2-4z" fill="#769bb8"/>
+  <g transform="matrix(1 .116 -.19 1 54 77)">
+    <rect width="87" height="40" rx="5" fill="url(#ink)" stroke="#a7cfe8" stroke-width="2"/>
+    <rect x="5" y="5" width="60" height="30" rx="2" fill="url(#window)" stroke="#457399"/>
+    <path d="M10 10v20h50M21 9v21m12-21v21m12-21v21M10 20h50" stroke="#5da4d0" opacity=".43" fill="none"/>
+    <path d="M10 28C39 28 21 10 44 10h15" stroke="#69ffe2" stroke-width="2.1" fill="none"/>
+    <path d="M10 29C49 29 32 16 51 16h8" stroke="#a4b4ff" stroke-width="2" fill="none"/>
+    <path d="M5 5h42L19 35H5z" fill="white" opacity=".1"/>
+    <circle cx="75" cy="14" r="5" fill="url(#bezel)" stroke="#84c5f4"/>
+    <path d="M72 26h6m-6 4h6" stroke="#97d8ff" stroke-linecap="round" stroke-width="1.6"/>
+  </g>`;
+  var reader = `
+  <defs>
+    ${gradient("lagoon", ["#75e6ed", "#23b4c4", "#067d92", "#054466"])}
+    <pattern id="plate" patternUnits="userSpaceOnUse" width="6" height="6">
+      <circle cx="3" cy="3" r="2.6" fill="#176890" stroke="#e5ffff" stroke-width=".8"/>
+      <circle cx="3" cy="3.6" r="1.6" fill="#62e3e1"/>
+    </pattern>
+  </defs>
+  <ellipse cx="118" cy="123" rx="118" ry="27" fill="url(#ground)"/>
+  <path d="M47 104v10q0 4 6 5l116 13 49-21v-11Z" fill="url(#ink)"/>
+  <path d="M40 45 104 21l110 13q12 2 12 12v54q0 8-9 12l-48 18-129-16z" fill="url(#shade)" stroke="#7099b5"/>
+  <path d="m183 53 43-15v40l-44 17z" fill="#124b66"/>
+  <path d="M40 51q0-8 8-11l45-17q6-3 15-2l105 11q9 1 12 8l-48 20z" fill="url(#porcelain)" stroke="#93b5cc"/>
+  <path d="m54 41 41-15 86 9-36 17z" fill="white" opacity=".62"/>
+  <path d="M188 94 216 83m-28 17 28-11m-28 17 28-11m-28 17 28-11" fill="none" stroke="#567896" stroke-width="2.3" stroke-linecap="round"/>
+  <g transform="matrix(1 .109 0 1 39 42)">
+    <rect width="146" height="74" rx="9" fill="url(#edge)" stroke="#89acc6"/>
+    <path d="M2 8q1-7 9-7h124q9 0 9 9" fill="none" stroke="white" stroke-width="2.4"/>
+    <rect x="1" y="12" width="144" height="32" rx="4" fill="url(#lagoon)"/>
+    <path d="M1 13h143M1 44h143" fill="none" stroke="#caffff" stroke-width="1.7"/>
+    <rect x="10" y="21" width="99" height="22" rx="4" fill="#102e48" stroke="#4eb5cf" stroke-width="1.8"/>
+    <rect x="14" y="25" width="91" height="17" rx="2" fill="#061b2e"/>
+    <path d="m1 13 82 .2L70 21H10v11l-9 6z" fill="white" opacity=".28"/>
+    <rect x="117" y="19" width="21" height="13" rx="2" fill="url(#window)" stroke="#a6f6ff"/>
+    <path d="M121 23h12m-12 4h7" stroke="#86efff" stroke-width="1.5"/>
+    <circle cx="127" cy="57" r="9" fill="url(#chrome)" stroke="#8baec6"/>
+    <circle cx="127" cy="57" r="6.5" fill="url(#ink)" stroke="#fff"/>
+    <path d="M124 54a4 4 0 1 0 6 0m-3-2v5" stroke="#94ecff" fill="none" stroke-width="1.5"/>
+  </g>
+  <path d="m6 111 47-30 93 9v9l-43 32-95-12z" fill="url(#bezel)"/>
+  <path d="m6 111 46-32 94 10-43 34z" fill="url(#ink)" stroke="#456182" stroke-width="2"/>
+  <path d="m9 112 93 11" stroke="#72d7e9" stroke-width="2.5"/>
+  <g transform="matrix(1.06 .12 -.71 .52 58 81)">
+    <rect y="7" width="76" height="52" rx="3" fill="#7aa8c2"/>
+    <rect width="76" height="52" rx="3" fill="#c2f5ff" stroke="white" stroke-width="1.5"/>
+    <rect width="72" height="48" transform="translate(2 2)" fill="url(#plate)"/>
+    <path d="M3 2h21l9 48H12z" fill="white" opacity=".22"/>
+  </g>`;
+  var microscope = `
+  <defs>
+    ${gradient("violet", ["#c3bcff", "#8b79ee", "#6047bf", "#422f92"])}
+    ${gradient("lens", ["#8affff", "#2fa4da", "#6049b3", "#121d38"], diagonal)}
+  </defs>
+  <ellipse cx="123" cy="140" rx="104" ry="18" fill="url(#ground)"/>
+  <path d="m47 127 150-10v14l-33 16q-5 2-14 2l-96-9q-8-1-7-13z" fill="url(#ink)"/>
+  <path d="m45 123 34-17 111 7q9 1 9 8v7l-37 17-112-10q-7-1-5-12z" fill="url(#shade)" stroke="#7196b1"/>
+  <path d="m45 123 34-17 113 8 6 3-39 17z" fill="url(#porcelain)"/>
+  <path d="m45 123 115 11v11L51 135q-8-1-6-12z" fill="url(#edge)"/>
+  <path d="m54 128 28 3" stroke="#5a76b7" stroke-width="2"/>
+  <path d="M173 119V49q1-9-10-10l-30-2V17l44 2q22 2 22 23v64q0 6-5 9l-16 7z" fill="url(#shade)" stroke="#7196b1"/>
+  <path d="M162 120V48q0-11-15-12l-30-3V13l49 4q18 2 18 22v78l-9 9z" fill="url(#porcelain)" stroke="#8db3cd"/>
+  <path d="M116 14 131 8l44 3q24 2 24 29l-15 5q0-24-17-26z" fill="url(#edge)" stroke="#91b3c7"/>
+  <path d="M166 72V43q0-12-9-15" fill="none" stroke="#fff" stroke-width="3"/>
+  <path d="m175 53 10 1 14-6v8l-14 6-10-1z" fill="url(#violet)"/>
+  <path d="M103 14v21q12 6 29 0V14z" fill="url(#chrome)" stroke="#6286a2"/>
+  <ellipse cx="117.5" cy="14" rx="14.5" ry="5.8" fill="url(#edge)" stroke="#658aa4"/>
+  <ellipse cx="117.5" cy="14" rx="9" ry="3" fill="url(#bezel)"/>
+  <path d="M104 24q12 5 27 0v8q-15 5-27 0z" fill="url(#violet)"/>
+  <path d="M106 36v8l5 6v6q7 3 13 0v-6l5-6v-8z" fill="url(#ink)"/>
+  <path d="M106 42q11 4 23 0" fill="none" stroke="#98bad5" stroke-width="2"/>
+  <path d="M97 112v-16l20-6 28 6v21z" fill="url(#bezel)"/>
+  <g transform="rotate(-23 112 96)">
+    <rect x="91" y="75" width="12" height="23" rx="3" fill="url(#chrome)" stroke="#6b8ca7"/>
+    <path d="M91 81h12" stroke="#426ae0" stroke-width="4"/>
+  </g>
+  <rect x="110" y="75" width="14" height="23" rx="3" fill="url(#chrome)" stroke="#567a9d"/>
+  <path d="M110 82h14" stroke="#ffb65e" stroke-width="4"/>
+  <g transform="rotate(22 123 96)">
+    <rect x="131" y="76" width="12" height="22" rx="3" fill="url(#chrome)" stroke="#658aa4"/>
+    <path d="M131 82h12" stroke="#17c6b8" stroke-width="4"/>
+  </g>
+  <ellipse cx="117" cy="97" rx="29" ry="6.6" fill="url(#bezel)" stroke="#152f50" stroke-width="2"/>
+  <path d="M73 67v7l70 6 27-10v-7z" fill="url(#ink)"/>
+  <path d="m73 67 26-10 71 6-26 11z" fill="url(#bezel)" stroke="#527597" stroke-width="1.3"/>
+  <ellipse cx="117" cy="65" rx="14" ry="4" fill="#0a1d34"/>
+  <path d="m93 66 15-6 34 3-16 6z" fill="#acf1ff" fill-opacity=".64" stroke="#bff7ff"/>
+  <ellipse cx="117" cy="65" rx="7" ry="2.4" fill="#a688ff"/>
+  <path d="m72 97 94 7 15-5v20l-32 14-97-10v-14z" fill="url(#shade)" stroke="#7092ab"/>
+  <path d="m54 108 31-15 79 8 17-2-34 15z" fill="url(#porcelain)" stroke="#9abfd0"/>
+  <path d="m52 108 96 6v19l-96-10z" fill="url(#edge)"/>
+  <path d="m81 114 49 5v8l-49-5z" fill="url(#violet)"/>
+  <path d="m166 110 11-4v15l-11 4z" fill="url(#bezel)"/>
+  <circle cx="162" cy="118" r="15" fill="url(#bezel)" stroke="#365271"/>
+  <circle cx="157" cy="119" r="13" fill="url(#ink)" stroke="#91b7d4" stroke-width="2"/>
+  <circle cx="156" cy="119" r="8" fill="url(#violet)" stroke="#c4c3ff"/>
+  <circle cx="154" cy="120" r="5" fill="url(#ink)"/>
+  <path d="m46 67 16-6 25 24 2 16-18 9-14-11z" fill="url(#shade)" stroke="#6089a6"/>
+  <path d="m41 72 17-6 19 22-7 15 16 8-16 13-22-5-4-21z" fill="url(#porcelain)" stroke="#82a6c1"/>
+  <path d="M43 79 61 95l15-8-14-18z" fill="url(#violet)"/>
+  <g transform="rotate(-39 59 66)">
+    <rect x="53" y="26" width="17" height="48" rx="4" fill="url(#bezel)"/>
+    <rect x="51" y="45" width="21" height="10" rx="1" fill="url(#chrome)"/>
+    <rect x="51" y="24" width="21" height="13" rx="3" fill="url(#ink)"/>
+    <ellipse cx="61.5" cy="25" rx="10.5" ry="4" fill="#0a2844" stroke="#6288ae"/>
+    <ellipse cx="61.5" cy="25" rx="6.8" ry="2.5" fill="url(#lens)"/>
+  </g>
+  <g transform="rotate(-39 48 77)">
+    <rect x="39" y="36" width="18" height="49" rx="4" fill="url(#bezel)"/>
+    <rect x="37" y="57" width="22" height="10" rx="1" fill="url(#chrome)"/>
+    <path d="M38 70h20" stroke="#937df4" stroke-width="3"/>
+    <rect x="37" y="32" width="22" height="15" rx="3" fill="url(#ink)"/>
+    <ellipse cx="48" cy="33" rx="11" ry="4.5" fill="#0a2844" stroke="#6288ae"/>
+    <ellipse cx="48" cy="33" rx="7.2" ry="3" fill="url(#lens)"/>
+  </g>`;
+  var meter = `
+  <defs>
+    ${gradient("prism", ["#8063d7", "#427aef", "#00bcd7", "#2bc18c", "#ffc447", "#ea6c5d"], across)}
+  </defs>
+  <ellipse cx="123" cy="130" rx="112" ry="23" fill="url(#ground)"/>
+  <path d="M39 113v10l120 17 53-22v-10z" fill="url(#ink)"/>
+  <path d="M36 74q0-15 16-21l44-20q9-4 19-3l75 8q27 3 28 34v30q0 12-10 16l-48 20z" fill="url(#shade)" stroke="#759dba"/>
+  <path d="M41 60q4-5 11-7l44-20q10-4 19-3l75 8q12 1 18 9l-51 23-97 1z" fill="url(#porcelain)"/>
+  <path d="M34 73q0-19 22-17l91 11q22 2 22 26v36q0 12-14 10L43 124q-9-1-9-11z" fill="url(#edge)" stroke="#91b6ce"/>
+  <path d="M36 76q0-20 20-18l91 11q19 2 20 24" fill="none" stroke="#fff" stroke-width="2.7"/>
+  <path d="m179 114 30-13m-30 19 30-13m-30 1 30-13m-30 1 30-13m-30 19 30-13" stroke="#4d7393" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="m114 42 38 2 10 11-20 4-29-6z" fill="#5c7d99"/>
+  <path d="m157 58 13-35-7-3-74-8-14 35 7 5z" fill="url(#shade)" stroke="#486684"/>
+  <g transform="matrix(1 .116 -.34 1 89 11)">
+    <rect width="75" height="38" rx="5" fill="url(#ink)" stroke="#5e809c" stroke-width="1.4"/>
+    <rect x="5" y="5" width="65" height="28" rx="2" fill="url(#window)" stroke="#6497ae"/>
+    <rect x="10" y="10" width="25" height="17" rx="2" fill="#4dd9d3"/>
+    <path d="M40 12h21m-21 5h13m-13 5h18" stroke="#b7edff" stroke-width="2"/>
+    <path d="M40 28h23" stroke="url(#prism)" stroke-width="3"/>
+    <path d="M6 5h50L32 32H6z" fill="white" opacity=".16"/>
+  </g>
+  <path d="m107 88 50 6v6l-50-6z" fill="url(#prism)"/>
+  <path d="m112 105 18 2" stroke="#6588a5" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="147" cy="118" r="9" fill="url(#chrome)" stroke="#94afbd"/>
+  <circle cx="147" cy="118" r="6" fill="url(#window)" stroke="#e9ffff"/>
+  <ellipse cx="73" cy="94" rx="31" ry="32" fill="url(#bezel)" stroke="#6c96ad"/>
+  <ellipse cx="66" cy="96" rx="31" ry="32" fill="url(#chrome)" stroke="#537391" stroke-width="1.4"/>
+  <ellipse cx="64" cy="96" rx="26" ry="28" fill="url(#ink)" stroke="white" stroke-width="1.7"/>
+  <ellipse cx="64" cy="96" rx="19" ry="21" fill="#0b2239" stroke="#799fb8" stroke-width="4"/>
+  <ellipse cx="64" cy="96" rx="11" ry="13" fill="url(#window)"/>
+  <path d="M55 94q2-8 8-9" stroke="#a1e3fb" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <path d="m64 133-24 11-15-4-3-46 10-6 7 39 25-5Z" fill="url(#shade)" stroke="#517397"/>
+  <path d="m23 92 9 2 5 43 13 3-7 5-18-3z" fill="url(#ink)"/>
+  <ellipse cx="32" cy="93" rx="10" ry="17" fill="url(#chrome)" stroke="#507698"/>
+  <ellipse cx="26" cy="95" rx="9" ry="15" fill="url(#bezel)" stroke="#cce3f6"/>
+  <circle cx="33" cy="136" r="4.5" fill="url(#chrome)"/>`;
+  var generic = `
+  <ellipse cx="122" cy="130" rx="100" ry="21" fill="url(#ground)"/>
+  <path d="M47 109v13l108 15 42-20v-12z" fill="url(#ink)"/>
+  <path d="M42 49 91 27l103 12q11 1 11 10v60q0 7-7 10l-42 18-114-14z" fill="url(#shade)" stroke="#7d9ebd"/>
+  <path d="m42 52 45-23q5-3 12-2l98 12q5 1 6 4l-46 21z" fill="url(#porcelain)" stroke="#aac1d9"/>
+  <path d="m172 100 23-11m-23 18 23-11m-23 18 23-11m-23 18 23-11" stroke="#567493" stroke-width="3" stroke-linecap="round"/>
+  <g transform="matrix(1 .123 0 1 40 47)">
+    <rect width="124" height="77" rx="7" fill="url(#edge)" stroke="#81a9c4"/>
+    <rect x="10" y="11" width="104" height="39" rx="5" fill="url(#ink)" stroke="#edfaff" stroke-width="2"/>
+    <rect x="17" y="17" width="56" height="27" rx="3" fill="url(#window)" stroke="#6196c2"/>
+    <path d="M18 17h40L31 44H18z" fill="white" opacity=".15"/>
+    <circle cx="95" cy="30" r="13" fill="url(#chrome)"/>
+    <circle cx="95" cy="30" r="9" fill="url(#ink)" stroke="#d9f0ff"/>
+    <path d="M12 62h32" stroke="#7395b0" stroke-width="4" stroke-linecap="round"/>
+  </g>`;
+  var instruments = [
+    [/标准光源箱|对色灯箱/, "booth", booth],
+    [/荧光定量\s*PCR|qPCR/i, "cycler", cycler],
+    [/酶标仪|微孔板读数仪/, "reader", reader],
+    [/倒置(?:荧光)?显微镜/, "microscope", microscope],
+    [/台式色差仪/, "meter", meter]
+  ];
+  var symbols = {
+    available: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6",
+    booked: "M4 6h16v15H4zM4 10h16M8 3v5m8-5v5M8 15h3m3 0h2",
+    using: "M5 5h14v14H5zM8 12h2l2-4 2 8 2-4",
+    maintenance: "M20 4l-5 5-2-2 4-5a6 6 0 0 0-7 7l-7 8a2.8 2.8 0 0 0 4 4l8-7a6 6 0 0 0 5-10Z",
+    retired: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M6 6l12 12",
+    unknown: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14m0 3h.01",
+    pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+    features: "M3 7l9-4 9 4-9 4-9-4Zm0 5 9 4 9-4M3 17l9 4 9-4",
+    clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2"
+  };
+  function part2(tag3, className, text2, symbol) {
+    const element8 = document.createElement(tag3);
+    element8.className = className;
+    if (symbol) element8.innerHTML = `<svg class="eg-icon" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"
+    aria-hidden="true" focusable="false"><path d="${symbols[symbol]}"/></svg>`;
+    if (text2) element8.append(text2);
+    return element8;
+  }
+  function cardStatus({ status, schedule }) {
+    if (status === "maintenance") return ["maintenance", "\u7EF4\u62A4\u4E2D", "\u6682\u505C\u9884\u7EA6"];
+    if (status === "retired") return ["retired", "\u5DF2\u9000\u5F79", "\u5DF2\u505C\u6B62\u9884\u7EA6"];
+    if (status !== "available") return ["unknown", "\u72B6\u6001\u672A\u77E5", "\u8BF7\u5237\u65B0\u8BBE\u5907"];
+    if (schedule?.in_use === true) return ["using", "\u4F7F\u7528\u4E2D", "\u53F0\u8D26\u5DF2\u767B\u8BB0\u5F00\u59CB\uFF0C\u5C1A\u672A\u5F52\u8FD8"];
+    if (schedule?.active === true) return ["booked", "\u9884\u7EA6\u4E2D", "\u5F53\u524D\u4E3A\u5DF2\u9884\u7EA6\u65F6\u6BB5"];
+    if (schedule?.active === false && schedule.in_use === false) return ["available", "\u53EF\u9884\u7EA6", "\u8BBE\u5907\u5F00\u653E\u9884\u7EA6"];
+    return ["unknown", "\u6392\u671F\u5F85\u67E5", "\u8BF7\u5237\u65B0\u8BBE\u5907"];
+  }
+  function illustration(name, prefix) {
+    const [, kind, drawing] = instruments.find(([pattern]) => pattern.test(name)) || [null, "generic", generic];
+    const art = part2("div", "eg-visual eg-extra");
+    art.dataset.instrument = kind;
+    const svg = `<svg class="eg-instrument" viewBox="0 0 240 160" aria-hidden="true" focusable="false"
+    xmlns="http://www.w3.org/2000/svg"><defs>${finishes}</defs>${drawing}</svg>`;
+    art.innerHTML = svg.replaceAll('id="', `id="${prefix}`).replaceAll("url(#", `url(#${prefix}`);
+    return art;
+  }
+  function equipmentThumbnail(name) {
+    return illustration(name, `eg-detail-${++drawingId}-`).querySelector("svg.eg-instrument");
+  }
+  var halfHour2 = 30 * 6e4;
+  var validTime = (value) => Number.isSafeInteger(value) && value > 0 && value <= 864e13 - halfHour2;
+  var twoDigits = (n) => String(n).padStart(2, "0");
+  var clock2 = (date) => `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+  function dayLabel(date, now2) {
+    if (date.toDateString() === now2.toDateString()) return "\u4ECA\u5929";
+    const tomorrow = new Date(now2.getFullYear(), now2.getMonth(), now2.getDate() + 1);
+    if (date.toDateString() === tomorrow.toDateString()) return "\u660E\u5929";
+    return `${date.getMonth() + 1}\u6708${date.getDate()}\u65E5`;
+  }
+  function nextSlot(device, showAvailability, reason) {
+    const slot = part2("div", "eg-slot eg-extra");
+    const { next_free: free, next_booking: booking } = device.schedule || {};
+    const now2 = /* @__PURE__ */ new Date();
+    slot.append(part2("span", "eg-caption", showAvailability ? "\u6700\u8FD1\u53EF\u7EA6" : "\u9884\u7EA6\u72B6\u6001", "clock"));
+    if (!showAvailability) {
+      slot.append(part2("span", "eg-unavailable", reason));
+    } else if (free === null) {
+      slot.append(part2("span", "eg-unavailable", "14 \u5929\u5185\u65E0\u534A\u5C0F\u65F6\u7A7A\u6863"));
+    } else if (!validTime(free) || free < +now2) {
+      slot.append(part2("span", "eg-unavailable", "\u8BF7\u5237\u65B0\u6392\u671F"));
+    } else {
+      const start = new Date(free), end = new Date(free + halfHour2);
+      const until = start.toDateString() === end.toDateString() ? clock2(end) : "\u6B21\u65E5 " + clock2(end);
+      const time = part2("time", "eg-time", `${dayLabel(start, now2)} ${clock2(start)}\u2013${until}`);
+      time.dateTime = start.toISOString();
+      slot.append(time);
+    }
+    if (showAvailability && validTime(booking) && booking > +now2) {
+      const date = new Date(booking);
+      slot.title = `\u4E0B\u6B21\u9884\u7EA6\u5F00\u59CB\u4E8E${dayLabel(date, now2)} ${clock2(date)}\uFF08\u672C\u5730\u65F6\u95F4\uFF09`;
+    }
+    return slot;
+  }
+  function enhanceEquipmentCard(card, device) {
+    const heading = card.querySelector("h3"), location2 = card.querySelector("p"), view2 = card.querySelector("button");
+    if (!heading || !location2 || !view2) return;
+    const prefix = `eg-${++drawingId}-`;
+    const demo = window.desktopLab?.demo === true;
+    const [state2, label, reason] = cardStatus(device);
+    const visual = illustration(device.name, prefix);
+    const badge = part2("span", "eg-state", label, state2);
+    badge.dataset.state = state2;
+    badge.title = reason;
+    visual.append(badge);
+    if (demo) visual.append(part2("span", "eg-demo", "\u6A21\u62DF\u8BBE\u5907"));
+    for (const previous of card.querySelectorAll(":scope > .eg-extra")) previous.remove();
+    card.classList.add("eg-card");
+    heading.classList.add("eg-title");
+    heading.id ||= prefix + "title";
+    const showAvailability = device.status === "available" && state2 !== "unknown";
+    const slot = nextSlot(device, showAvailability, reason);
+    badge.id = heading.id + "-state";
+    slot.id = heading.id + "-slot";
+    if (!view2.hasAttribute("aria-describedby")) {
+      view2.setAttribute("aria-describedby", [heading.id, badge.id, slot.id].join(" "));
+    }
+    view2.textContent = showAvailability ? "\u67E5\u770B / \u9884\u7EA6" : "\u67E5\u770B\u8BE6\u60C5";
+    view2.classList.add("eg-open");
+    location2.classList.add("eg-meta");
+    const place = part2("span", "eg-place", device.location?.trim() || "\u672A\u767B\u8BB0\u4F4D\u7F6E");
+    const model = part2("span", "eg-model", "\u578B\u53F7 " + (device.model?.trim() || "\u672A\u586B\u5199"));
+    place.title = place.textContent;
+    model.title = model.textContent;
+    location2.replaceChildren(part2("span", "eg-pin", "", "pin"), place, model);
+    const notes = device.notes?.trim() || "";
+    const features = demo ? notes.replace(/\s*·\s*模拟设备$/, "") : notes;
+    const info = part2("div", "eg-features eg-extra", "", "features");
+    const summary = part2("span", "eg-summary", features || "\u672A\u586B\u5199\u8BBE\u5907\u8BF4\u660E");
+    summary.title = summary.textContent;
+    info.append(summary);
+    heading.before(visual);
+    view2.before(info, slot);
+  }
+
   // engine/web/equipment.mjs
   var element6 = (id) => document.getElementById(id);
   var statuses = { available: "\u53EF\u9884\u7EA6", maintenance: "\u7EF4\u62A4\u4E2D", retired: "\u5DF2\u9000\u5F79", confirmed: "\u5DF2\u9884\u7EA6", cancelled: "\u5DF2\u53D6\u6D88", completed: "\u5DF2\u5B8C\u6210" };
@@ -6340,15 +7166,9 @@
   function fields(prefix) {
     return `<label>\u8BBE\u5907\u540D\u79F0<input id="${prefix}-name" maxlength="120" required></label><label>\u578B\u53F7<input id="${prefix}-model" maxlength="120"></label><label>\u5E8F\u5217\u53F7<input id="${prefix}-serial" maxlength="120"></label><label>\u4F4D\u7F6E<input id="${prefix}-location" maxlength="200"></label><label>\u8BF4\u660E<textarea id="${prefix}-notes" maxlength="2000" rows="3"></textarea></label>`;
   }
-  var localInput = (value) => {
-    const date = new Date(value);
-    return new Date(date.getTime() - date.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  };
   var displayTime = (value) => new Date(value).toLocaleString("zh-CN");
   var displayDay = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", weekday: "short" });
   var displayClock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" });
-  var dateKey = (value) => localInput(value).slice(0, 10);
-  var moveDate = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
   var utcInput = (id) => {
     const value = element6(id).value;
     if (!value || !Number.isFinite(new Date(value).getTime())) throw new Error("\u8BF7\u586B\u5199\u6709\u6548\u7684\u672C\u5730\u65F6\u95F4\u3002");
@@ -6361,13 +7181,42 @@
     page.hidden = true;
     page.tabIndex = -1;
     page.setAttribute("aria-labelledby", "equipment-title");
-    page.innerHTML = `<div class="dialog-header"><div><h1 id="equipment-title">\u8BBE\u5907\u4E0E\u9884\u7EA6</h1><p>\u6309\u7A7A\u95F2\u65F6\u6BB5\u9884\u7EA6\uFF0C\u6309\u5B9E\u9645\u4F7F\u7528\u8865\u5145\u8BB0\u5F55\u3002</p></div><a href="#notebook" class="button secondary">\u8FD4\u56DE\u6211\u7684\u5B9E\u9A8C</a></div><p class="cloud-warning">\u672C\u673A\u8BBE\u5907\u53F0\u8D26\u548C\u9884\u7EA6\u4EC5\u4F9B\u4E2A\u4EBA\u5B89\u6392\u3002\u65F6\u95F4\u6309\u7535\u8111\u672C\u5730\u65F6\u533A\u8F93\u5165\uFF0C\u4FDD\u5B58\u4E3A UTC\u3002</p><p id="equipment-status" class="cloud-status" role="status" aria-live="polite"></p><label>\u8BBE\u5907\u7A7A\u95F4<select id="equipment-workspace"><option value="private">\u6211\u7684\u79C1\u6709\u8BBE\u5907</option></select></label><p id="equipment-role"></p><div class="cloud-actions"><button id="equipment-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u8BBE\u5907</button><button id="equipment-new" type="button" class="button primary" data-optic="create">\u767B\u8BB0\u8BBE\u5907</button></div>
+    page.innerHTML = `
+    <div class="dialog-header eq-head">
+      <div><span class="p4-seal">${scheduleIcon("calendar")}</span><h1 id="equipment-title">\u8BBE\u5907\u4E0E\u9884\u7EA6</h1>
+      <p>${window.desktopLab?.demo ? "\u6A21\u62DF\u4F53\u9A8C \xB7 \u9009\u62E9\u4EEA\u5668\u540E\uFF0C\u70B9\u9009\u5468\u5386\u4E2D\u7684\u7A7A\u95F2\u65F6\u6BB5\u3002" : "\u672C\u673A\u4E2A\u4EBA\u53F0\u8D26 \xB7 \u6309\u7535\u8111\u65F6\u533A\u9009\u65F6\uFF0C\u4FDD\u5B58\u4E3A UTC\u3002"}</p></div>
+      <div class="cloud-actions"><a href="#notebook" class="button secondary">\u8FD4\u56DE\u6211\u7684\u5B9E\u9A8C</a>
+      <button id="equipment-new" type="button" class="button primary" data-optic="create">\u767B\u8BB0\u8BBE\u5907</button></div>
+    </div>
+    <p id="equipment-status" class="cloud-status" role="status" aria-live="polite"></p>
+    <div class="eq-catalog">
+      <div class="eq-space">
+        <label>\u8BBE\u5907\u7A7A\u95F4<select id="equipment-workspace"><option value="private">\u6211\u7684\u79C1\u6709\u8BBE\u5907</option></select></label>
+        <p id="equipment-role"></p>
+        <button id="equipment-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u8BBE\u5907</button>
+      </div>
     <form id="equipment-create-form" hidden><h2>\u767B\u8BB0\u8BBE\u5907</h2><div class="sample-fields"><label>\u552F\u4E00\u8BBE\u5907\u7F16\u53F7<input id="equipment-create-code" maxlength="60" required></label>${fields("equipment-create")}</div><label id="equipment-consent-label" class="cloud-consent"><input id="equipment-consent" type="checkbox"> \u6211\u6709\u6743\u5411\u5F53\u524D\u56E2\u961F\u767B\u8BB0\u6B64\u8BBE\u5907\uFF0C\u9884\u7EA6\u7528\u9014\u548C\u4F7F\u7528\u8BB0\u5F55\u5BF9\u6574\u4E2A\u56E2\u961F\u53EF\u89C1\u3002</label><div class="cloud-actions"><button class="button primary">\u4FDD\u5B58\u8BBE\u5907</button><button id="equipment-create-cancel" type="button" class="button secondary">\u53D6\u6D88</button></div></form><div class="flow-equipment-filter"><label>\u5730\u70B9<select id="equipment-location-filter"><option value="">\u5168\u90E8\u5730\u70B9</option></select></label><label>\u8BBE\u5907\u6216\u529F\u80FD<input type="search" id="equipment-find" placeholder="\u6309\u540D\u79F0\u3001\u7F16\u53F7\u3001\u578B\u53F7\u6216\u8BBE\u5907\u8BF4\u660E\u67E5\u627E"></label><span id="equipment-found" role="status"></span></div><div id="equipment-list" class="template-catalog"></div>
-    <section id="equipment-detail" hidden><div class="dialog-header"><h2 id="equipment-detail-title"></h2><div class="cloud-actions"><button id="equipment-detail-refresh" type="button" class="button secondary" data-optic="sync">\u5237\u65B0\u6B64\u8BBE\u5907</button><button id="equipment-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u8BBE\u5907 JSON</button></div></div><p id="equipment-detail-summary"></p><pre id="equipment-metadata"></pre>
+      <p id="equipment-empty" hidden>\u6CA1\u6709\u5339\u914D\u7684\u4EEA\u5668\uFF0C\u8BF7\u66F4\u6362\u5730\u70B9\u6216\u641C\u7D22\u8BCD\u3002</p>
+    </div>
+    <section id="equipment-detail" hidden>
+      <div class="eq-detail-head">
+        <button id="equipment-back" type="button" class="button secondary">${scheduleIcon("back")}\u6362\u8BBE\u5907</button>
+        <span class="eq-miniature" aria-hidden="true"></span>
+        <div><h2 id="equipment-detail-title"></h2><span id="equipment-detail-summary"></span></div>
+        <div class="cloud-actions">
+          <button id="equipment-detail-refresh" type="button" class="button secondary" aria-label="\u5237\u65B0\u6B64\u8BBE\u5907" title="\u5237\u65B0\u6B64\u8BBE\u5907">${scheduleIcon("refresh")}</button>
+          <button id="equipment-see-agenda" type="button" class="button secondary">${scheduleIcon("list")}\u4F7F\u7528\u4E0E\u5F52\u8FD8</button>
+          <button id="equipment-see-admin" type="button" class="button secondary">${scheduleIcon("tool")}\u8BBE\u5907\u8D44\u6599</button>
+        </div>
+      </div>
+      ${scheduleMarkup}
+      <details id="equipment-admin"><summary>\u8BBE\u5907\u8D44\u6599\u4E0E\u7EF4\u62A4</summary>
+      <pre id="equipment-metadata"></pre>
+      <button id="equipment-export" type="button" class="button secondary" data-optic="export">\u5BFC\u51FA\u6B64\u8BBE\u5907 JSON</button>
     <form id="equipment-manage-form"><h3>\u8BBE\u5907\u7EF4\u62A4\u4E0E\u4FEE\u8BA2</h3><label>\u64CD\u4F5C<select id="equipment-action"><option value="edit">\u4FEE\u8BA2\u8BBE\u5907\u8D44\u6599</option><option value="maintenance">\u8FDB\u5165\u7EF4\u62A4</option><option value="available">\u6062\u590D\u53EF\u9884\u7EA6</option><option value="retire">\u9000\u5F79</option></select></label><div id="equipment-edit-fields" class="sample-fields">${fields("equipment-edit")}</div><label>\u539F\u56E0<textarea id="equipment-manage-reason" rows="2" maxlength="1000" required></textarea></label><p>\u7EF4\u62A4/\u9000\u5F79\u524D\u987B\u660E\u786E\u53D6\u6D88\u6240\u6709\u672A\u7ED3\u675F\u9884\u7EA6\uFF0C\u4E0D\u4F1A\u9759\u9ED8\u53D6\u6D88\u5DF2\u6709\u5B89\u6392\u3002</p><button class="button secondary">\u4FDD\u5B58\u8BBE\u5907\u53D8\u5316</button></form>
-    <form id="equipment-book-form"><h3>\u9884\u7EA6\u4F7F\u7528</h3><p>\u6700\u77ED 1 \u5206\u949F\uFF0C\u6700\u957F 7 \u5929\uFF0C\u672A\u6765\u4E00\u5E74\u5185\uFF1B\u5141\u8BB8\u8865\u767B\u521A\u5F00\u59CB\u7684 15 \u5206\u949F\u3002\u76F8\u90BB\u65F6\u6BB5\u53EF\u9884\u7EA6\uFF0C\u91CD\u53E0\u65F6\u6BB5\u4F1A\u88AB\u6570\u636E\u5E93\u62D2\u7EDD\u3002\u4FEE\u6539\u65F6\u6BB5\u8BF7\u5148\u53D6\u6D88\u65E7\u9884\u7EA6\u518D\u65B0\u5EFA\u3002</p><div class="sample-fields"><label>\u5F00\u59CB\u65F6\u95F4\uFF08\u7535\u8111\u672C\u5730\uFF09<input id="equipment-book-start" type="datetime-local" required></label><label>\u7ED3\u675F\u65F6\u95F4\uFF08\u7535\u8111\u672C\u5730\uFF09<input id="equipment-book-end" type="datetime-local" required></label></div><label>\u5173\u8054\u5B9E\u9A8C\uFF08\u9009\u586B\uFF09<select id="equipment-book-entry"><option value="">\u6682\u4E0D\u5173\u8054</option></select></label><label>\u9884\u7EA6\u7528\u9014\uFF08\u9009\u586B\uFF09<textarea id="equipment-book-purpose" maxlength="500" rows="2"></textarea></label><button class="button primary">\u786E\u8BA4\u9884\u7EA6</button></form>
-    <section class="equipment-agenda" aria-labelledby="equipment-agenda-title"><div class="equipment-agenda-heading"><h3 id="equipment-agenda-title">\u4E03\u5929\u9884\u7EA6</h3><button id="equipment-jump-book" type="button" class="button primary" hidden>\u586B\u5199\u9884\u7EA6</button></div><div class="equipment-week-controls"><label>\u8D77\u59CB\u65E5\u671F<input id="equipment-week" type="date"></label><label>\u9884\u7EA6\u72B6\u6001<select id="equipment-booking-state"><option value="all">\u5168\u90E8</option><option value="confirmed">\u5DF2\u9884\u7EA6</option><option value="cancelled">\u5DF2\u53D6\u6D88</option><option value="completed">\u5DF2\u5B8C\u6210</option></select></label><div class="equipment-week-actions"><button id="equipment-week-prev" type="button" class="button secondary">\u524D\u4E03\u5929</button><button id="equipment-week-today" type="button" class="button secondary">\u4ECE\u4ECA\u5929\u8D77</button><button id="equipment-week-next" type="button" class="button secondary">\u540E\u4E03\u5929</button></div></div><p id="equipment-booking-count" class="cloud-status" role="status"></p><ol id="equipment-days" aria-label="\u4E03\u5929\u9884\u7EA6\u6570\u91CF"></ol><div id="equipment-bookings"></div></section>
-    <form id="equipment-booking-action-form" hidden><h3 id="equipment-booking-action-title">\u5904\u7406\u9884\u7EA6</h3><label>\u64CD\u4F5C<select id="equipment-booking-action"><option value="cancel">\u53D6\u6D88\u9884\u7EA6</option><option value="complete">\u586B\u5199\u5B9E\u9645\u4F7F\u7528\u8BB0\u5F55</option></select></label><div id="equipment-actual-fields" class="sample-fields"><label>\u5B9E\u9645\u5F00\u59CB\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="equipment-actual-start" type="datetime-local" required></label><label>\u5B9E\u9645\u7ED3\u675F\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="equipment-actual-end" type="datetime-local" required></label></div><label>\u8BF4\u660E<textarea id="equipment-booking-reason" maxlength="1000" rows="2" required></textarea></label><button class="button primary">\u4FDD\u5B58\u9884\u7EA6\u5904\u7406</button></form><h3>\u64CD\u4F5C\u8BB0\u5F55</h3><p id="equipment-events-count"></p><div id="equipment-events"></div></section>`;
+    </details>
+    <section class="equipment-agenda" aria-labelledby="equipment-agenda-title"><div class="equipment-agenda-heading"><h3 id="equipment-agenda-title">\u9884\u7EA6\u8BB0\u5F55\u4E0E\u5B9E\u9645\u4F7F\u7528</h3><button id="equipment-jump-book" type="button" class="button primary" hidden>\u586B\u5199\u9884\u7EA6</button></div><div class="equipment-week-controls"><label>\u8D77\u59CB\u65E5\u671F<input id="equipment-week" type="date"></label><label>\u9884\u7EA6\u72B6\u6001<select id="equipment-booking-state"><option value="all">\u5168\u90E8</option><option value="confirmed">\u5DF2\u9884\u7EA6</option><option value="cancelled">\u5DF2\u53D6\u6D88</option><option value="completed">\u5DF2\u5B8C\u6210</option></select></label><div class="equipment-week-actions"><button id="equipment-week-prev" type="button" class="button secondary">\u524D\u4E03\u5929</button><button id="equipment-week-today" type="button" class="button secondary">\u4ECE\u4ECA\u5929\u8D77</button><button id="equipment-week-next" type="button" class="button secondary">\u540E\u4E03\u5929</button></div></div><p id="equipment-booking-count" class="cloud-status" role="status"></p><ol id="equipment-days" aria-label="\u4E03\u5929\u9884\u7EA6\u6570\u91CF"></ol><div id="equipment-bookings"></div></section>
+    <form id="equipment-booking-action-form" hidden><h3 id="equipment-booking-action-title">\u5904\u7406\u9884\u7EA6</h3><label>\u64CD\u4F5C<select id="equipment-booking-action"><option value="cancel">\u53D6\u6D88\u9884\u7EA6</option><option value="complete">\u586B\u5199\u5B9E\u9645\u4F7F\u7528\u8BB0\u5F55</option></select></label><div id="equipment-actual-fields" class="sample-fields"><label>\u5B9E\u9645\u5F00\u59CB\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="equipment-actual-start" type="datetime-local" required></label><label>\u5B9E\u9645\u7ED3\u675F\uFF08\u4EBA\u5DE5\u586B\u5199\uFF09<input id="equipment-actual-end" type="datetime-local" required></label></div><label>\u8BF4\u660E<textarea id="equipment-booking-reason" maxlength="1000" rows="2" required></textarea></label><button class="button primary">\u4FDD\u5B58\u9884\u7EA6\u5904\u7406</button></form><details id="equipment-audit"><summary>\u64CD\u4F5C\u8BB0\u5F55</summary><p id="equipment-events-count"></p><div id="equipment-events"></div></details></section>`;
     document.querySelector("main").append(page);
     const navigation = button3("\u8BBE\u5907\u4E0E\u9884\u7EA6", () => window.ColorLensNotebook.openPage("equipment").catch((error) => toast(error.message, true)));
     navigation.className = "nav-button";
@@ -6378,7 +7227,48 @@
     mobile.dataset.view = "equipment";
     document.querySelector(".mobile-nav").append(mobile);
     const agenda = page.querySelector(".equipment-agenda"), week = element6("equipment-week"), bookingState = element6("equipment-booking-state");
-    element6("equipment-manage-form").before(agenda);
+    const detail = element6("equipment-detail"), catalog = page.querySelector(".eq-catalog"), admin = element6("equipment-admin");
+    catalog.before(detail);
+    admin.before(agenda, element6("equipment-booking-action-form"));
+    const schedule = mountSchedule(page, {
+      changed: () => {
+        dirty = true;
+      },
+      isCurrent: (device) => current === device
+    });
+    element6("equipment-back").onclick = async (e) => {
+      const id = current?.id;
+      if (!await mayReplace(e.currentTarget) || id !== current?.id) return;
+      clear();
+      status("\u9009\u62E9\u8BBE\u5907\u67E5\u770B\u672A\u6765\u4E24\u5468\u7684\u9884\u7EA6\u3002");
+      window.scrollTo({ top: 0 });
+      const selected = catalog.querySelector('[data-device-id="' + id + '"] button');
+      (selected?.closest("[hidden]") ? element6("equipment-find") : selected)?.focus({ preventScroll: true });
+    };
+    element6("equipment-see-admin").onclick = () => {
+      admin.open = true;
+      admin.scrollIntoView({ block: "start" });
+      admin.querySelector("summary").focus({ preventScroll: true });
+    };
+    const activeUse = () => current?.bookings.find((b) => b.status === "confirmed" && b.started_at != null && b.owner === settings2.user_id);
+    element6("equipment-see-agenda").onclick = () => {
+      const active = activeUse();
+      if (active) {
+        if (!agenda.querySelector('[data-use="return"]')) {
+          week.value = dateKey(active.starts_at);
+          bookingState.value = "all";
+          renderBookings();
+        }
+        const target = agenda.querySelector('[data-use="return"]');
+        if (target) {
+          target.scrollIntoView({ block: "center" });
+          target.focus({ preventScroll: true });
+          return;
+        }
+      }
+      agenda.scrollIntoView({ block: "start" });
+      week.focus({ preventScroll: true });
+    };
     let workspace = "private", settings2 = null, listing = null, current = null, booking = null, dirty = false;
     const status = (value) => {
       element6("equipment-status").textContent = value;
@@ -6405,17 +7295,18 @@
         if (!card.hidden) found++;
       }
       element6("equipment-found").textContent = found + " \u53F0\u8BBE\u5907";
+      element6("equipment-empty").hidden = found > 0 || !listing?.devices.length;
     }
     filter.oninput = filterDevices;
     locationFilter.onchange = filterDevices;
-    function showSlots(day) {
+    function showSlots(day2) {
       const target = element6("equipment-slots"), form = element6("equipment-book-form");
       target.replaceChildren();
       target.hidden = form.hidden;
-      if (form.hidden || !day) return;
+      if (form.hidden || !day2) return;
       const id = current.id, revision = current.revision;
-      const start = /* @__PURE__ */ new Date(day + "T00:00:00"), limit3 = moveDate(start, 1).getTime();
-      const caption = node4("p", day + " \xB7 \u6BCF\u683C 30 \u5206\u949F\uFF0C\u70B9\u9009\u540E\u53EF\u4FEE\u6539\u8D77\u6B62\u65F6\u95F4\u3002\u5DF2\u5360\u7528\u548C\u8FC7\u53BB\u7684\u65F6\u6BB5\u4E0D\u53EF\u9009\u3002");
+      const start = /* @__PURE__ */ new Date(day2 + "T00:00:00"), limit3 = moveDate(start, 1).getTime();
+      const caption = node4("p", day2 + " \xB7 \u6BCF\u683C 30 \u5206\u949F\uFF0C\u70B9\u9009\u540E\u53EF\u4FEE\u6539\u8D77\u6B62\u65F6\u95F4\u3002\u5DF2\u5360\u7528\u548C\u8FC7\u53BB\u7684\u65F6\u6BB5\u4E0D\u53EF\u9009\u3002");
       target.append(caption);
       const grid = node4("div", void 0, "slot-grid");
       const now2 = Date.now();
@@ -6426,18 +7317,13 @@
         const label = displayClock.format(t);
         const slot = button3(label, () => {
           if (current?.id !== id || current.revision !== revision || page.inert || form.hidden) return;
-          if (t < Date.now() - 9e5) {
-            showSlots(day);
+          if (!schedule.choose(t, true)) {
+            showSlots(day2);
             return;
           }
-          element6("equipment-book-start").value = localInput(t);
-          element6("equipment-book-end").value = localInput(end);
-          dirty = true;
-          form.scrollIntoView({ block: "center" });
-          element6("equipment-book-start").focus({ preventScroll: true });
-          status("\u5DF2\u586B\u5165 " + day + " " + label + " \u7684\u65F6\u6BB5\u3002\u786E\u8BA4\u9884\u7EA6\u540E\u624D\u4F1A\u5199\u5165\u53F0\u8D26\u3002");
+          status("\u5DF2\u586B\u5165 " + day2 + " " + label + " \u7684\u65F6\u6BB5\u3002\u786E\u8BA4\u9884\u7EA6\u540E\u624D\u4F1A\u5199\u5165\u53F0\u8D26\u3002");
         });
-        slot.disabled = conflict || t < now2 - 9e5 || t > now2 + 365 * 864e5;
+        slot.disabled = conflict || t < now2 || t > now2 + 365 * 864e5;
         slot.title = label + (conflict ? " \xB7 \u5DF2\u5360\u7528" : slot.disabled ? " \xB7 \u4E0D\u53EF\u9009" : " \xB7 \u53EF\u9009");
         slot.setAttribute("aria-label", slot.title);
         if (!first2 && !slot.disabled) {
@@ -6449,10 +7335,13 @@
       target.append(grid);
       grid.querySelector("[data-first]")?.focus({ preventScroll: true });
     }
+    function appointmentLabel(device, item) {
+      return device.code + " \xB7 " + device.name + "\uFF0C" + displayTime(item.start) + " \u81F3 " + displayTime(item.end);
+    }
     async function trackUsage(device, item, invoker) {
       const action = item.started_at ? "return" : "start", label = item.started_at ? "\u5F52\u8FD8\u8BBE\u5907" : "\u5F00\u59CB\u4F7F\u7528";
       if (!await mayReplace(invoker) || current !== device) return;
-      const question = device.code + " \xB7 " + device.name + "\uFF0C\u9884\u7EA6 " + displayTime(item.start) + "\u3002" + (item.started_at ? "\u5C06\u4EE5\u5F53\u524D\u65F6\u95F4\u7ED3\u675F\u4F7F\u7528\u5E76\u91CA\u653E\u5269\u4F59\u65F6\u6BB5\u3002" : "\u5C06\u4EE5\u5F53\u524D\u65F6\u95F4\u767B\u8BB0\u4F7F\u7528\u3002\u6B64\u64CD\u4F5C\u53EA\u8BB0\u5F55\u672C\u673A\u53F0\u8D26\u3002");
+      const question = appointmentLabel(device, item) + "\u3002" + (item.started_at ? "\u5C06\u4EE5\u5F53\u524D\u65F6\u95F4\u7ED3\u675F\u4F7F\u7528\u5E76\u91CA\u653E\u5269\u4F59\u65F6\u6BB5\u3002" : "\u5C06\u4EE5\u5F53\u524D\u65F6\u95F4\u767B\u8BB0\u4F7F\u7528\u3002\u6B64\u64CD\u4F5C\u53EA\u8BB0\u5F55\u672C\u673A\u53F0\u8D26\u3002");
       if (!await confirmWorkspaceAction(page, label, question, invoker) || current !== device) return;
       await run(async () => {
         if (current !== device) return;
@@ -6476,6 +7365,9 @@
       }
     }
     function clear() {
+      schedule.clear();
+      bookingLookup++;
+      page.dataset.detail = "false";
       current = null;
       booking = null;
       dirty = false;
@@ -6505,6 +7397,7 @@
           if (await mayReplace(event.currentTarget)) run(() => loadDevice(device.id), element6("equipment-detail-title"));
         });
         card.append(node4("h3", device.code + " \xB7 " + device.name), node4("p", statuses[device.status] + " \xB7 " + (device.location || "\u672A\u767B\u8BB0\u4F4D\u7F6E")), view2);
+        enhanceEquipmentCard(card, device);
         target.append(card);
       }
       const last = locationFilter.value;
@@ -6548,7 +7441,7 @@
         if (previous) await loadDevice(previous, signal);
       }
       signal?.throwIfAborted();
-      status(dirty ? "\u672A\u63D0\u4EA4\u8F93\u5165\u4ECD\u4FDD\u7559\u3002" : "\u8BBE\u5907\u53F0\u8D26\u5DF2\u8BFB\u53D6\uFF0C\u4E0D\u8FDE\u63A5\u6216\u63A7\u5236\u4EEA\u5668\u3002");
+      status(dirty ? "\u672A\u63D0\u4EA4\u8F93\u5165\u4ECD\u4FDD\u7559\u3002" : window.desktopLab?.demo ? "\u6A21\u62DF\u53F0\u8D26\u4EC5\u4FDD\u5B58\u5728\u8FD9\u53F0\u7535\u8111\uFF0C\u4E0D\u4F1A\u5360\u7528\u771F\u5B9E\u4EEA\u5668\u3002" : "\u8BBE\u5907\u53F0\u8D26\u5DF2\u8BFB\u53D6\uFF0C\u4E0D\u8FDE\u63A5\u6216\u63A7\u5236\u4EEA\u5668\u3002");
     }
     function manageVisibility() {
       const visible = element6("equipment-action").value === "edit";
@@ -6580,8 +7473,8 @@
       slots.hidden = true;
       const groups = /* @__PURE__ */ new Map();
       for (let offset = 0; offset < 7; offset++) {
-        const day = moveDate(start, offset), next = moveDate(start, offset + 1), key = dateKey(day), label = displayDay.format(day);
-        const count = visible.filter((item2) => item2.starts_at < next.getTime() && item2.ends_at > day.getTime()).length;
+        const day2 = moveDate(start, offset), next = moveDate(start, offset + 1), key = dateKey(day2), label = displayDay.format(day2);
+        const count = visible.filter((item2) => item2.starts_at < next.getTime() && item2.ends_at > day2.getTime()).length;
         const item = node4("li");
         item.dataset.hasBooking = String(count > 0);
         if (!element6("equipment-book-form").hidden) {
@@ -6628,7 +7521,7 @@
               dirty = false;
               element6("equipment-booking-action-form").reset();
               element6("equipment-booking-action-form").hidden = false;
-              element6("equipment-booking-action-title").textContent = "\u5904\u7406 " + displayTime(item.start) + " \u7684\u9884\u7EA6";
+              element6("equipment-booking-action-title").textContent = "\u5904\u7406\u9884\u7EA6 \xB7 " + appointmentLabel(current, item);
               element6("equipment-actual-start").value = localInput(item.started_at || item.starts_at);
               element6("equipment-actual-end").value = localInput(Date.now());
               actualVisibility();
@@ -6653,17 +7546,25 @@
       }
     }
     let bookingLookup = 0;
-    function showDevice(device, bookedDate = null) {
+    function showDevice(device, bookedDate = null, { keepDraft = false, savedAt } = {}) {
+      page.dataset.detail = "true";
+      if (!keepDraft) {
+        admin.open = false;
+        element6("equipment-audit").open = false;
+      }
+      const previous = element6("equipment-book-entry").selectedOptions[0];
       const sameDevice = current?.id === device.id;
       current = device;
       booking = null;
-      dirty = false;
+      dirty = keepDraft;
       element6("equipment-create-form").hidden = true;
       element6("equipment-detail").hidden = false;
       element6("equipment-detail-title").textContent = device.code + " \xB7 " + device.name;
       element6("equipment-detail-title").tabIndex = -1;
+      detail.querySelector(".eq-miniature").replaceChildren(equipmentThumbnail(device.name));
       markCurrentDevice();
-      element6("equipment-detail-summary").textContent = device.workspace + " \xB7 " + statuses[device.status] + " \xB7 \u4FEE\u8BA2 " + device.revision;
+      const availability = activeUse() ? "\u4F7F\u7528\u4E2D \xB7 \u5F85\u5F52\u8FD8" : device.status === "available" ? "\u5F00\u653E\u9884\u7EA6" : statuses[device.status];
+      element6("equipment-detail-summary").textContent = [device.location || "\u4F4D\u7F6E\u672A\u767B\u8BB0", availability, window.desktopLab?.demo ? "\u6A21\u62DF\u8BBE\u5907 \xB7 \u672C\u673A\u65F6\u95F4" : device.workspace + " \xB7 \u672C\u673A\u65F6\u95F4"].join("   \xB7   ");
       element6("equipment-metadata").textContent = `\u578B\u53F7\uFF1A${device.model || "\u672A\u586B\u5199"}
 \u5E8F\u5217\u53F7\uFF1A${device.serial || "\u672A\u586B\u5199"}
 \u4F4D\u7F6E\uFF1A${device.location || "\u672A\u586B\u5199"}
@@ -6672,25 +7573,34 @@
       element6("equipment-manage-form").hidden = device.role !== "owner";
       for (const key of ["name", "model", "serial", "location", "notes"]) element6("equipment-edit-" + key).value = device[key];
       manageVisibility();
-      const bookForm = element6("equipment-book-form"), canBook = ["owner", "editor"].includes(device.role) && device.status === "available";
+      const canBook = ["owner", "editor"].includes(device.role) && device.status === "available";
       const target = element6("equipment-book-entry");
       target.replaceChildren(new Option("\u6682\u4E0D\u5173\u8054", ""));
+      const retain = keepDraft && previous?.value;
+      if (retain) {
+        const stale = new Option(previous.textContent + "\uFF08\u8BF7\u91CD\u9009\uFF09", previous.value, false, true);
+        stale.disabled = true;
+        stale.dataset.stale = "true";
+        target.append(stale);
+      }
       const token2 = ++bookingLookup;
       if (canBook && !device.team_id) request("/api/flow/index").then(({ entries }) => {
-        if (token2 !== bookingLookup || current?.id !== device.id) return;
+        if (token2 !== bookingLookup || current !== device) return;
         for (const e of entries) {
           const opt = new Option(e.title + " \xB7 " + (e.date || "\u672A\u586B\u65E5\u671F") + " \xB7 " + e.id.slice(0, 8), e.id);
           opt.dataset.revision = String(e.revision);
           target.append(opt);
+          if (retain && e.id === retain && previous.dataset.revision === opt.dataset.revision && target.selectedOptions[0]?.dataset.stale) {
+            target.selectedOptions[0].remove();
+            opt.selected = true;
+          }
         }
+        schedule.update();
       }).catch(() => {
         if (token2 === bookingLookup) target.options[0].textContent = "\u672A\u80FD\u8BFB\u53D6\u5B9E\u9A8C\uFF0C\u6682\u4E0D\u5173\u8054";
       });
-      bookForm.reset();
-      bookForm.hidden = !canBook;
+      schedule.show(device, { keepDraft, savedAt });
       element6("equipment-jump-book").hidden = !canBook;
-      element6("equipment-book-start").value = localInput(Date.now() + 36e5);
-      element6("equipment-book-end").value = localInput(Date.now() + 72e5);
       if (!sameDevice || !week.value || bookedDate) week.value = bookedDate || dateKey(Date.now());
       if (!sameDevice || bookedDate) bookingState.value = "all";
       element6("equipment-booking-action-form").hidden = true;
@@ -6706,7 +7616,10 @@
         article.append(details);
         events.append(article);
       }
-      (bookedDate ? agenda : element6("equipment-detail")).scrollIntoView({ block: "start" });
+      if (!keepDraft) {
+        if (bookedDate && !savedAt) agenda.scrollIntoView({ block: "start" });
+        else window.scrollTo({ top: 0, behavior: "instant" });
+      }
       status("\u8BBE\u5907\u53CA\u9884\u7EA6\u5DF2\u8BFB\u53D6\uFF0C\u5B9E\u9645\u4F7F\u7528\u8BB0\u5F55\u5747\u4E3A\u4EBA\u5DE5\u7533\u62A5\u3002");
     }
     async function loadDevice(id, signal) {
@@ -6714,10 +7627,9 @@
       signal?.throwIfAborted();
       showDevice(device);
     }
-    async function after(record, bookedDate) {
-      dirty = false;
-      await refreshList();
-      showDevice(record, bookedDate);
+    async function after(record, bookedDate, options) {
+      showDevice(record, bookedDate, options);
+      await refreshList().catch(() => toast("\u5199\u5165\u5DF2\u6210\u529F\uFF0C\u8BBE\u5907\u5217\u8868\u5F85\u5237\u65B0\u3002", true));
     }
     element6("equipment-workspace").onchange = async (event) => {
       const select = event.currentTarget, next = select.value;
@@ -6759,14 +7671,38 @@
       await after(await request("/api/equipment/action", { id: current.id, revision: current.revision, action: element6("equipment-action").value, ...readFields("equipment-edit"), reason: element6("equipment-manage-reason").value }));
     });
     element6("equipment-book-form").onsubmit = (event) => run.submit(event, async () => {
-      const start = utcInput("equipment-book-start"), end = utcInput("equipment-book-end");
-      await after(await request("/api/equipment/book", { id: current.id, revision: current.revision, start, end, entry_id: element6("equipment-book-entry").value || null, entry_revision: Number(element6("equipment-book-entry").selectedOptions[0]?.dataset.revision) || null, purpose: element6("equipment-book-purpose").value }), dateKey(start));
+      const device = current;
+      const { start, end } = schedule.read(device);
+      const selected = element6("equipment-book-entry").selectedOptions[0];
+      const body = {
+        id: device.id,
+        revision: device.revision,
+        start,
+        end,
+        entry_id: selected?.value || null,
+        entry_revision: Number(selected?.dataset.revision) || null,
+        purpose: element6("equipment-book-purpose").value
+      };
+      let record;
+      try {
+        record = await request("/api/equipment/book", body);
+      } catch (error) {
+        if ([404, 409].includes(error.status) && current === device) {
+          const latest = await request("/api/equipment/detail", { id: device.id }).catch(() => null);
+          if (latest?.id === device.id && current === device) {
+            showDevice(latest, null, { keepDraft: true });
+            throw Error(error.message + " \u5DF2\u5237\u65B0\u5468\u5386\u5E76\u4FDD\u7559\u9884\u7EA6\u8F93\u5165\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u3002");
+          }
+        }
+        throw error;
+      }
+      if (current !== device || record.id !== device.id) throw Error("\u8BBE\u5907\u5DF2\u5207\u6362\uFF0C\u8BF7\u5728\u539F\u4EEA\u5668\u6838\u5BF9\u9884\u7EA6\u7ED3\u679C\u3002");
+      await after(record, dateKey(start), { savedAt: Date.parse(start) });
       status("\u9884\u7EA6\u5DF2\u4FDD\u5B58\u3002");
     });
     element6("equipment-jump-book").onclick = () => {
-      const start = element6("equipment-book-start");
-      start.scrollIntoView({ block: "center" });
-      start.focus({ preventScroll: true });
+      element6("equipment-schedule").scrollIntoView({ block: "start" });
+      (element6("equipment-schedule-grid").querySelector('[tabindex="0"]') || element6("equipment-book-free")).focus({ preventScroll: true });
     };
     for (const [id, days] of [["prev", -7], ["next", 7]]) element6("equipment-week-" + id).onclick = () => {
       const date = /* @__PURE__ */ new Date((week.value || dateKey(Date.now())) + "T00:00:00");
@@ -6783,7 +7719,11 @@
     element6("equipment-booking-action-form").onsubmit = (event) => run.submit(event, async () => {
       const action = element6("equipment-booking-action").value;
       const device = current, appointment = booking, reason = element6("equipment-booking-reason").value;
-      if (action === "cancel" && !await confirmWorkspaceAction(page, "\u53D6\u6D88\u9884\u7EA6", "\u9884\u7EA6\u65F6\u6BB5\u5C06\u5728\u53F0\u8D26\u4E2D\u91CA\u653E\uFF0C\u53D6\u6D88\u539F\u56E0\u4FDD\u7559\u5728\u5386\u53F2\u91CC\u3002")) return;
+      if (!appointment || !device?.bookings.includes(appointment)) throw Error("\u8BBE\u5907\u6216\u9884\u7EA6\u5DF2\u5207\u6362\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u9884\u7EA6\u3002");
+      if (action === "cancel") {
+        const warning = appointment.started_at ? "\u5DF2\u7ECF\u767B\u8BB0\u5F00\u59CB\u3002\u6B63\u5E38\u7ED3\u675F\u4F7F\u7528\u8BF7\u9009\u201C\u5F52\u8FD8\u8BBE\u5907\u201D\u3002\u4EC5\u5728\u8BEF\u767B\u8BB0\u65F6\u53D6\u6D88\u3002" : "\u6B64\u65F6\u6BB5\u5C06\u88AB\u91CA\u653E\uFF0C\u53D6\u6D88\u539F\u56E0\u4FDD\u7559\u5728\u5386\u53F2\u4E2D\u3002";
+        if (!await confirmWorkspaceAction(page, "\u53D6\u6D88\u9884\u7EA6", appointmentLabel(device, appointment) + "\u3002" + warning)) return;
+      }
       if (current !== device || booking !== appointment) return;
       await after(await request("/api/equipment/booking-action", { id: device.id, revision: device.revision, booking_id: appointment.id, booking_revision: appointment.revision, action, reason, ...action === "complete" ? { actual_start: utcInput("equipment-actual-start"), actual_end: utcInput("equipment-actual-end") } : {} }));
       status("\u9884\u7EA6\u5904\u7406\u5DF2\u8BB0\u5F55\uFF0C\u6CA1\u6709\u8986\u76D6\u539F\u7528\u9014\u6216\u65F6\u6BB5\u3002");
@@ -7540,17 +8480,24 @@
       return replaceAsset("primary", next);
     }
     if (path === "/api/export") {
+      let checkOwner = function() {
+        const link = window.ColorLensNotebook.analysisLink();
+        if (session !== photoSession || asset !== primary || payload.comparison && referenceAsset !== reference || window.COLORLENS.user?.id !== owner || (link.entry_id || null) !== linkedEntry || linkedEntry && link.entry_revision !== payload.entry_revision)
+          throw new Error("\u7167\u7247\u6216\u6240\u5173\u8054\u7684\u5B9E\u9A8C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u4FDD\u5B58\u3002");
+      };
       const primary = asset, reference = payload.comparison ? referenceAsset : null;
       if (!primary || primary.image_id !== payload.image_id) throw new Error("\u7167\u7247\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0\u8F7D\u5165\u3002");
       const owner = window.COLORLENS.user?.id, linkedEntry = payload.entry_id || null;
       const uploadDescription = payload.comparison ? "\u4E24\u5F20\u539F\u56FE\u53CA\u5BF9\u7167\u56FE\u6807\u6CE8" : "\u539F\u56FE\u53CA\u6807\u6CE8\u56FE";
       if (!await window.ColorLensConfirmAction("\u4FDD\u5B58\u5230\u672C\u673A\u5B9E\u9A8C\u5E93", "\u786E\u8BA4\u540E\uFF0C" + uploadDescription + "\u548C\u5206\u6790\u7ED3\u679C\u5C06\u4FDD\u5B58\u5728\u6B64 Windows \u7528\u6237\u7684\u5B9E\u9A8C\u5E93\u4E2D\u3002"))
         throw new Error("\u5DF2\u53D6\u6D88\u4FDD\u5B58\uFF0C\u7167\u7247\u4ECD\u5728\u5F53\u524D\u5DE5\u4F5C\u53F0\u3002");
-      if (asset !== primary || payload.comparison && referenceAsset !== reference || window.COLORLENS.user?.id !== owner || (window.ColorLensNotebook.analysisLink().entry_id || null) !== linkedEntry) throw new Error("\u7167\u7247\u6216\u6240\u5173\u8054\u7684\u5B9E\u9A8C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u4FDD\u5B58\u3002");
+      checkOwner();
       const previous = primary.pendingPhotoSave;
-      let pending = previous?.owner === owner && previous?.linkedEntry === linkedEntry ? previous : null;
+      const experimentKey = JSON.stringify([payload.experiment.name, payload.experiment.date]);
+      let pending = previous && previous.owner === owner && previous.linkedEntry === linkedEntry && (linkedEntry || previous.experimentKey === experimentKey) ? previous : null;
       const intent = JSON.stringify({ ...payload, entry_revision: void 0 });
       async function saveSnapshot() {
+        checkOwner();
         onProgress?.("\u6B63\u5728\u4FDD\u5B58\u5206\u6790\u5FEB\u7167\u2026");
         const data = pending.request;
         let saved;
@@ -7560,6 +8507,7 @@
           if (error.status >= 400 && error.status < 500 && error.status !== 408) pending.request = null;
           throw error;
         }
+        checkOwner();
         primary.attachment_id = data.original_attachment_id;
         if (reference) reference.attachment_id = data.reference_attachment_id;
         delete primary.pendingPhotoSave;
@@ -7568,24 +8516,31 @@
       if (pending?.request && pending.intent === intent) return saveSnapshot();
       onProgress?.("\u6B63\u5728\u51C6\u5907\u7167\u7247\u548C\u6807\u6CE8\u56FE\u2026");
       const result = await cloudApi("/api/analyze", payload);
+      checkOwner();
       const { annotation: annotated, thumbnail } = await window.ColorLensAnnotatedImage();
       if (!annotated) throw new Error("\u6807\u6CE8\u56FE\u751F\u6210\u5931\u8D25\u3002");
+      checkOwner();
       const entryId = linkedEntry || pending?.entryId;
-      let entry = entryId ? await request("/api/notebook/entry/" + entryId) : await request("/api/notebook/create", { data: { title: payload.experiment.name, tags: result.simulated ? ["\u6A21\u62DF\u6570\u636E"] : [] } });
-      if (linkedEntry && entry.revision !== payload.entry_revision) {
-        const matchesUpload = pending?.uploadId && entry.revision === pending.revision + 1 && entry.attachments.some((item) => item.id === pending.uploadId);
+      let entry = entryId ? await request("/api/notebook/entry/" + entryId) : await request("/api/notebook/create", { data: { title: payload.experiment.name, date: payload.experiment.date, tags: result.simulated ? ["\u6A21\u62DF\u6570\u636E"] : [] } });
+      if (entryId && entry.id !== entryId || entry.deleted || entry.data.status !== "draft")
+        throw new Error("\u5B9E\u9A8C\u5DF2\u53D8\u5316\u6216\u65E0\u6CD5\u7F16\u8F91\u3002\u8BF7\u6838\u5BF9\u539F\u5B9E\u9A8C\u3002");
+      if (entryId && entry.revision !== (linkedEntry ? payload.entry_revision : pending.revision)) {
+        const matchesUpload = pending?.uploadId && entry.revision === pending.revision + 1 && entry.attachments.some((item) => item.id === pending.uploadId && item.entry_id === entry.id && item.sha256 === pending.uploadHash);
         if (!pending || pending.sourceRevision !== payload.entry_revision || entry.revision !== pending.revision && !matchesUpload) {
           throw new Error("\u5B9E\u9A8C\u5DF2\u5728\u5176\u4ED6\u7A97\u53E3\u66F4\u65B0\u3002\u8BF7\u6838\u5BF9\u6700\u65B0\u5B9E\u9A8C\uFF0C\u5F53\u524D\u7167\u7247\u548C\u6D4B\u91CF\u7ED3\u679C\u4ECD\u5728\u6B64\u9875\u3002");
         }
       }
-      pending = { owner, linkedEntry, entryId: entry.id, sourceRevision: payload.entry_revision, revision: entry.revision, intent };
+      pending = { owner, linkedEntry, experimentKey, entryId: entry.id, sourceRevision: payload.entry_revision, revision: entry.revision, intent };
       primary.pendingPhotoSave = pending;
       async function retain(filename, bytes, hash, label) {
-        const existing = entry.attachments.find((item) => item.sha256 === hash && /\.(jpe?g|png|webp)$/i.test(item.filename));
+        checkOwner();
+        const existing = entry.attachments.find((item) => item.entry_id === entry.id && item.sha256 === hash && /\.(jpe?g|png|webp)$/i.test(item.filename));
         if (existing) return existing.id;
         onProgress?.("\u6B63\u5728\u5199\u5165" + label + "\u2026", 0, bytes.length);
         const uploaded = await uploadFile(entry, filename, bytes, (sent, total, id) => {
+          checkOwner();
           pending.uploadId = id;
+          pending.uploadHash = hash;
           onProgress?.(sent === total ? label + "\u5DF2\u5199\u5165\uFF0C\u6B63\u5728\u6821\u9A8C\u2026" : "\u6B63\u5728\u5199\u5165" + label + "\u2026", sent, total);
         });
         entry = uploaded.entry;
@@ -7599,6 +8554,7 @@
       const annotatedId = await retain("annotated-" + Date.now() + ".png", annotatedBytes, await sha(annotatedBytes), "\u6807\u6CE8\u56FE");
       pending.request = {
         ...payload,
+        experiment: { ...payload.experiment, date: payload.experiment.date || entry.data.date },
         entry_id: entry.id,
         entry_revision: entry.revision,
         save_id: crypto.randomUUID().replaceAll("-", ""),
@@ -7669,12 +8625,73 @@
     ({ asset, referenceAsset } = next);
     inLesson = lesson;
   }
+  async function verifyReading(entryId, file, review, csv) {
+    const detail = await request("/api/flow/readings?entry=" + entryId + "&file=" + file.id);
+    if (detail.file_sha256 !== file.sha256 || detail.table_sha256 !== await sha(csv) || !["method", "column", "assay", "simulated", "hand", "width", "height", "rotation", "rows", "cols"].every((key) => detail[key] === review[key])) return false;
+    return detail.points?.length === review.points.length && review.points.every(({ x, y }, i) => detail.points[i]?.x === x && detail.points[i]?.y === y) && detail.items?.length === review.items.length && review.items.every((item, i) => {
+      const saved = detail.items[i];
+      return saved && ["well", "skip", "reviewed"].every((key) => saved[key] === item[key]) && ["flag", "candidate", "previous", "sample"].every((key) => saved[key] === (item[key] ?? "")) && saved.value === (item.skip ? "" : item.value) && saved.row === (item.skip ? null : item.row);
+    });
+  }
+  var pendingReadings = /* @__PURE__ */ new WeakMap();
   async function keepReading(entry, file, review, csv) {
+    const session = photoSession, owner = window.COLORLENS.user?.id;
+    function checkOwner() {
+      const link = window.ColorLensNotebook.analysisLink();
+      if (inLesson || session !== photoSession || window.COLORLENS.user?.id !== owner || link.entry_id !== entry.id || link.entry_revision !== entry.revision)
+        throw new Error("\u5DE5\u4F5C\u533A\u6216\u5B9E\u9A8C\u5DF2\u5207\u6362\uFF0C\u672A\u586B\u8868\u3002\u8BF7\u56DE\u539F\u5B9E\u9A8C\u6838\u5BF9\u4FDD\u5B58\u72B6\u6001\u3002");
+    }
+    checkOwner();
     const bytes = new Uint8Array(await file.arrayBuffer());
     const name = file.name || "SIMULATED-reading.png";
-    return uploadFile(entry, name, bytes, null, { ...review, entry_id: entry.id, table_sha256: await sha(csv) });
+    const record = { ...review, entry_id: entry.id, table_sha256: await sha(csv) };
+    async function reconcile(id) {
+      checkOwner();
+      const saved2 = await request("/api/notebook/entry/" + entry.id);
+      checkOwner();
+      const attachment = saved2.attachments.find((item) => item.id === id && item.entry_id === entry.id);
+      if (saved2.id === entry.id && !saved2.deleted && saved2.data.status === "draft") {
+        if (!attachment && saved2.revision === entry.revision) {
+          pendingReadings.delete(file);
+          return null;
+        }
+        if (attachment && saved2.revision === entry.revision + 1 && attachment.sha256 === await sha(bytes)) {
+          checkOwner();
+          const matches = await verifyReading(entry.id, attachment, review, csv);
+          checkOwner();
+          if (matches) {
+            pendingReadings.delete(file);
+            return { entry: saved2, file: attachment };
+          }
+        }
+      }
+      throw new Error("\u539F\u56FE\u3001\u5B9E\u9A8C\u7248\u672C\u6216\u6838\u5BF9\u8BB0\u5F55\u4E0D\u4E00\u81F4\uFF0C\u672A\u586B\u8868\u3002\u8BF7\u56DE\u5230\u539F\u5B9E\u9A8C\u6838\u5BF9\u3002");
+    }
+    let uploadId, finishing = false;
+    checkOwner();
+    const prior = pendingReadings.get(file);
+    if (prior && prior.owner === owner && prior.session === session && prior.entry === entry) {
+      const saved2 = await reconcile(prior.id);
+      if (saved2) return saved2;
+    }
+    let saved;
+    try {
+      saved = await uploadFile(entry, name, bytes, (sent, total, id) => {
+        checkOwner();
+        uploadId = id;
+        finishing = sent === total;
+      }, record);
+    } catch (error) {
+      if (!finishing || !uploadId || error.status >= 400 && error.status < 500 && error.status !== 408) throw error;
+      pendingReadings.set(file, { owner, session, entry, id: uploadId });
+      const recovered = await reconcile(uploadId);
+      if (!recovered) throw error;
+      return recovered;
+    }
+    checkOwner();
+    return saved;
   }
-  window.ColorLensCloud = { keepReading, previewValues, ready, api: cloudApi, download, notebookDataMatches, mountChartInspection, switchPhotoSession };
+  window.ColorLensCloud = { keepReading, verifyReading, previewValues, ready, api: cloudApi, download, notebookDataMatches, mountChartInspection, switchPhotoSession };
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelector(".topbar-right").prepend(motionButton());
     mountMotionSettings();

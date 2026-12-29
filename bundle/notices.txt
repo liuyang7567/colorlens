@@ -1,4 +1,4 @@
-Mirror / ColorLens · Windows Desktop 3.0.0-preview.3
+Mirror / ColorLens · Windows Desktop 3.0.0-preview.4
 
 --- ColorLens workbench ---
 MIT License

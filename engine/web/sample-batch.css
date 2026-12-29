@@ -83,7 +83,7 @@ dialog#sample-batch-dialog > header p { margin: 0; color: var(--muted); font-siz
 }
 #sample-batch-dialog :is(input, select):disabled { opacity: .58; cursor: not-allowed; }
 #sample-batch-dialog :is(input, select, button, summary):focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-#sample-batch-dialog input::placeholder { color: var(--muted); opacity: .72; }
+#sample-batch-dialog input::placeholder { color: var(--muted); opacity: 1; }
 
 #sample-batch-dialog .sb-link {
   display: grid;

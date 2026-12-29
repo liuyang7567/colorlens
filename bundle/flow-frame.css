@@ -1,0 +1,126 @@
+/* Flow preview 4. Keep all optical artwork in the chrome and title strips. */
+html[data-workbench-theme] #main-workspace .p4-seal{
+ display:grid;place-items:center;width:52px;height:52px;flex:none;position:relative;isolation:isolate;
+ border:1px solid #67d6d2;border-radius:17px;color:white;
+ background:radial-gradient(circle at 27% 12%,#9df4e684,transparent 44%),linear-gradient(145deg,#10b3a3,#067e83 53%,#1d599c 98%);
+ box-shadow:inset 0 2px 2px #ffffffa0,inset 1px -3px 4px #015a8777,0 4px 12px #258da82b,0 1px 3px #164c6529;
+}
+#main-workspace .p4-seal::before{position:absolute;content:"";inset:4px;border:1px solid #d6ffff64;border-radius:13px;z-index:-1;background:linear-gradient(145deg,#ffffff32 12%,#ffffff06 56%,#80cde770)}
+html[data-workbench-theme] #main-workspace .p4-seal svg{width:29px;height:29px;stroke-width:1.7;filter:drop-shadow(0 2px 2px #14245944)}
+#main-workspace :is(#notebook-dashboard>.notebook-heading,#equipment-page>.eq-head,#plate-review-page>.plate-review-header){
+ position:relative;isolation:isolate;z-index:2;overflow:visible;
+ background:linear-gradient(108deg,var(--paper) 8%,var(--st-soft) 50%,var(--st-tint) 74%,var(--st-plum-bg));
+ border-radius:22px 22px 0 0;min-height:90px
+}
+#main-workspace :is(#notebook-dashboard>.notebook-heading,#equipment-page>.eq-head,#plate-review-page>.plate-review-header)::before{
+ position:absolute;content:"";width:70%;height:100%;top:0;right:0;z-index:-1;pointer-events:none;opacity:.64;border-radius:0 22px 0 0;
+ background:url('/flow-wave.svg') center/100% 100% no-repeat;
+ mask-image:linear-gradient(90deg,transparent,#000 24%,#000 75%,transparent)
+}
+#main-workspace #plate-review-page>.plate-review-header::before{
+ width:56%;opacity:.96;background:linear-gradient(90deg,var(--st-soft) 1%,transparent 32%,transparent 59%,var(--st-tint) 88%),url('/plate-studio-720.webp') center 46%/cover no-repeat;
+ mask-image:linear-gradient(90deg,transparent,#000 31%,#000 58%,transparent 92%)
+}
+#main-workspace #plate-review-page .plate-review-header>div:first-child{max-width:62%}
+#main-workspace #plate-review-page .plate-review-header-actions .badge{color:var(--green);background:var(--paper);box-shadow:0 1px 5px #16497916}
+#main-workspace #equipment-page[data-detail=true]>.eq-head{display:none}
+#main-workspace #equipment-page[data-detail=true]{padding-top:13px}
+#main-workspace #notebook-dashboard:has(#studio-home[data-ready])>.notebook-heading>div:first-child{
+ display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:0 15px
+}
+#notebook-dashboard .notebook-heading .p4-seal{grid-row:1/3}
+#notebook-dashboard:not(:has(#studio-home[data-ready])) .p4-seal{display:none!important}
+#studio-home .st-subject{display:flex;align-items:center;gap:10px;min-width:0}
+#studio-home .st-subject small{color:var(--muted);font-size:11.5px;white-space:nowrap;flex:none}
+#studio-home .st-subject small.st-done{color:var(--green)}
+#studio-home .st-subject strong{font-weight:570;min-width:0}
+#studio-home .st-left>.st-part:first-child{position:relative;isolation:isolate}
+#studio-home .st-left>.st-part:first-child::before{content:"";position:absolute;inset:-5px calc(0px - var(--st-pad)) 0;z-index:-1;background:linear-gradient(135deg,color-mix(in srgb,var(--st-tint) 35%,var(--paper)),var(--paper) 76%)}
+#studio-home .st-feature .st-symbol{width:42px;height:42px;box-shadow:inset 0 1px 0 var(--paper),0 2px 5px #13757613;border:1px solid var(--eq-edge,var(--line));background:var(--st-tint);border-radius:14px}
+#studio-home .st-feature .st-symbol svg{width:23px;height:23px}
+#studio-home .st-quick{gap:8px;margin-top:14px}
+html[data-workbench-theme] body #main-workspace .st-quick .studio-text{
+ border:1px solid var(--line);min-height:34px;padding:6px 10px;font-weight:570;background:var(--paper);
+ box-shadow:0 2px 3px #265f8508;border-radius:11px;color:var(--ink)
+}
+#studio-home .st-quick .studio-text svg{color:var(--green)}
+#studio-home .st-quick .studio-text:nth-child(even) svg{color:var(--st-plum)}
+html[data-workbench-theme] body #main-workspace .st-quick .studio-text:hover{background:var(--st-tint);border-color:var(--green)}
+html[data-workbench-theme] body #main-workspace #st-reserve{color:var(--green);background:var(--st-tint);border-color:color-mix(in srgb,var(--green) 19%,transparent)}
+#studio-home .st-chart svg path[stroke]{vector-effect:non-scaling-stroke}
+#studio-home .st-record:hover .st-subject strong{color:var(--green)}
+#studio-home .st-left .st-record{padding-inline:3px 6px}
+#studio-home .st-freezer .st-wells{background:linear-gradient(150deg,var(--st-panel),var(--st-tint));box-shadow:inset 0 2px 1px var(--paper),inset 0 -4px 1px var(--line),0 7px 12px -10px #0d638949}
+html[data-workbench-theme] .topbar .flow-status{font-weight:550}
+html[data-workbench-theme] .topbar .flow-status:before{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 11%,transparent)}
+html[data-workbench-theme] .sidebar .nav-button[aria-current=page] .workbench-nav-icon-face{stroke-width:2;color:var(--green)}
+@media(max-width:1390px){
+ #studio-home .st-quick{gap:6px}
+ html[data-workbench-theme] body #main-workspace .st-quick .studio-text{font-size:12.5px;gap:4px;padding:5px 7px}
+ #studio-home .st-subject small.st-ongoing{display:none}
+ #main-workspace #plate-review-page>.plate-review-header::before{width:50%;opacity:.75;mask-image:linear-gradient(90deg,transparent,#000 32%,transparent 79%)}
+}
+@media(max-width:1150px){
+ #main-workspace #plate-review-page>.plate-review-header::before{opacity:.4}
+ #main-workspace #notebook-dashboard:has(#studio-home[data-ready])>.notebook-heading>div:first-child{display:block}
+ #main-workspace #notebook-dashboard>.notebook-heading .p4-seal{display:none!important}
+}
+@media(min-width:1800px){
+ #studio-home .st-left .st-part{padding-block:clamp(20px,2vh,34px)}
+ #studio-home .st-left .st-record{min-height:54px}
+ #studio-home .st-quick{gap:14px}
+ #studio-home .st-feature .st-summary{max-width:unset}
+ #studio-home .st-panes{grid-template-columns:minmax(0,1fr) clamp(418px,24vw,530px)}
+ #studio-home .st-subject{gap:16px}
+ html[data-workbench-theme] body #main-workspace .st-quick .studio-text{padding-inline:15px;min-height:40px}
+}
+html[data-opaque=true] #main-workspace :is(.notebook-heading,.eq-head,.plate-review-header)::before{display:none}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ #main-workspace :is(.notebook-heading,.eq-head,.plate-review-header)::before{display:none}
+}
+
+/* The analysis surface keeps full-bleed measurements at every rail size.
+   Its page header must use the real inner gutter, even above 1800px. */
+html[data-workbench-theme] #main-workspace>#analysis-view:has(> :where(#instrument-workspace,#qpcr-workspace,#elisa-workspace):not([hidden])) {
+ --ff-pad:var(--st-pad);
+}
+html[data-workbench-theme] #main-workspace #analysis-view .page-heading{max-width:calc(100% + 2 * var(--st-pad))}
+html[data-workbench-theme] #main-workspace #analysis-view a[href]{font-size:13px;color:var(--green);text-underline-offset:3px}
+html[data-workbench-theme] #main-workspace #analysis-view a[href].button.primary{color:white}
+html[data-workbench-theme] .app-shell .topbar .topbar-right{padding-block:1px}
+html[data-workbench-theme] #main-workspace #notebook-editor #note-title{padding:10px 13px;line-height:1.55;border-radius:10px;margin:6px 0 12px}
+#main-workspace #notebook-editor :is(.note-toolbar,#note-more-tools,#note-tool-list){min-inline-size:0;max-inline-size:100%}
+html[data-workbench-theme] #main-workspace #notebook-editor #note-tool-list{background:var(--st-soft);padding:10px;border-radius:12px;gap:8px}
+html[data-workbench-theme] #main-workspace :is(#note-tool-list,#equipment-admin,#equipment-audit,.plate-review-import) .button.secondary{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+html[data-workbench-theme] #main-workspace :is(#note-tool-list,#equipment-admin,#equipment-audit,.plate-review-import) .button.secondary:enabled:hover{background:var(--st-tint);color:var(--green)}
+html[data-workbench-theme] #main-workspace #equipment-audit .team-event :is(details,summary){background:var(--st-soft);color:var(--ink);border-color:var(--line)}
+/* Keep the experiment title and its actions alongside deep-linked results. */
+#main-workspace #notebook-editor :is(#flow-record,#studio-notes,#studio-readings){
+ scroll-margin-top:min(360px,52vh)
+}
+#main-workspace #notebook-editor :is(.note-toolbar button,#note-more-tools>summary){scroll-margin-top:88px}
+#main-workspace #inventory-page .inventory-reminders :is(summary,button){scroll-margin-top:54px}
+#main-workspace #plate-review-page :is(input,select,textarea,button){scroll-margin-block:84px}
+#main-workspace #inventory-page>.cloud-actions:has(#inventory-refresh){display:inline-flex;vertical-align:middle;flex-wrap:wrap;gap:8px;margin:4px 0 2px}
+html[data-workbench-theme] #main-workspace #inventory-page>.inventory-reminders{margin:10px 0}
+html[data-workbench-theme] #main-workspace #inventory-page>.inventory-reminders[open]{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+html[data-workbench-theme] #main-workspace #inventory-page>.inventory-reminders[open]::details-content{flex:1 1 420px;min-width:0}
+html[data-workbench-theme] #main-workspace #inventory-page>.inventory-reminders summary{padding:9px 12px;min-width:155px;background:var(--st-soft);border-radius:10px;color:var(--ink)}
+html[data-workbench-theme] #main-workspace #inventory-page>.inventory-reminders :is(ul,li){padding-block:4px;margin:0}
+html[data-workbench-theme] #main-workspace #inventory-page #inventory-count{margin-block:6px}
+@media(max-height:830px){
+ html[data-workbench-theme] #main-workspace #inventory-page{
+  --ff-gap:8px;
+  &>.dialog-header{min-height:70px;padding-block:9px;margin-bottom:8px}
+  &>.cloud-warning{padding-block:5px;margin-block:5px}
+  &>#inventory-status{padding-block:2px;margin-block:5px}
+  &>h2{margin-block:8px;font-size:16px}
+  &>.inventory-overview{margin-block:9px;gap:7px}
+  &>.inventory-overview>div{padding:9px 10px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+  &>.inventory-overview dt{font-size:12px}
+  &>.inventory-overview dd{margin:0 0 0 auto;line-height:1.2;font-size:19px}
+  &>.inventory-reminders{margin:6px 0}
+  &>#inventory-filter-form{padding:8px 12px;margin-block:8px}
+  & #inventory-list table{margin-top:6px}
+ }
+}

@@ -219,16 +219,46 @@ function createPlateReviewSession({api, enter, linkedEntry, confirmDiscard, rend
   return {state, open, load, leave, edit, select, traceTicket, history, save, validId};
 }
 
+function isPlateCoordinate(well) {
+  return /^[A-P](?:[1-9]|1\d|2[0-4])$/.test(well);
+}
+
 function plateWellLayout(rows, selected, filter = "") {
   const counts = new Map();
   for (const {well} of rows) counts.set(well, (counts.get(well) || 0) + 1);
   const items = rows.map(row => ({
     ...row, visible: !filter || filter === row.status,
-    valid: /^[A-P](?:[1-9]|1\d|2[0-4])$/.test(row.well) && counts.get(row.well) === 1
+    valid: isPlateCoordinate(row.well) && counts.get(row.well) === 1
   }));
   const visible = items.filter(row => row.visible);
   const current = visible.find(row => row.candidateId === selected) || visible[0];
   return {items, current, invalid: items.find(row => !row.valid)};
+}
+
+// Display-only. A missing reading can coexist with any review decision, including
+// a confirmed well. Filtering changes neither the plate dimensions nor progress.
+function plateReadingMissing(raw, parsed) {
+  return [raw, parsed].every(value => !String(value ?? "").trim());
+}
+
+function plateReviewOverview(items) {
+  let columns = 12, rows = 8;
+  const positions = new Map();
+  const counts = {pending: 0, confirmed: 0, rejected: 0, missing: 0, visible: 0};
+  for (const item of items) {
+    counts[item.status]++;
+    if (item.missing) counts.missing++;
+    if (item.visible) counts.visible++;
+    if (!isPlateCoordinate(item.well)) continue;
+    if (item.well[0] > "H" || Number(item.well.slice(1)) > 12) { columns = 24; rows = 16; }
+    // Duplicates occupy one position, but cannot be selected or mistaken for an empty well.
+    positions.set(item.well, item.valid ? item : null);
+  }
+  const capacity = columns * rows;
+  return {
+    columns, rows, capacity, positions, counts, vacant: capacity - positions.size,
+    total: items.length, reviewed: counts.confirmed + counts.rejected
+  };
 }
 
 if (typeof document !== "undefined") (() => {
@@ -268,6 +298,33 @@ if (typeof document !== "undefined") (() => {
 
   const labels = {well: "检测孔", sample_id: "样本", group: "分组", role: "角色", unit: "单位", raw_value: "原始读数", parsed_value: "解析读数"};
   const statuses = {pending: "待复核", confirmed: "已确认", rejected: "已排除"};
+  const paths = {
+    plate: "M5 3.5h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2ZM7 8.5h.2m4.7 0h.2m4.7 0h.2M7 12h.2m4.7 0h.2m4.7 0h.2M7 15.5h.2m4.7 0h.2m4.7 0h.2",
+    back: "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2",
+    lock: "M6 10h12a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0V7a4 4 0 1 1 8 0v3m-4 4v3",
+    plus: "M12 5v14M5 12h14",
+    refresh: "M20 10a8.2 8.2 0 0 0-14-4L3 9m0-5v5h5m-4 5a8.2 8.2 0 0 0 14 4l3-3m0 5v-5h-5",
+    target: "M12 4a8 8 0 1 0 .01 0M12 2v4m0 12v4M2 12h4m12 0h4M12 10a2 2 0 1 0 .01 0",
+    progress: "M21 12a9 9 0 1 1-9-9v9Zm-5-9a9 9 0 0 1 5 5h-5Z",
+    link: "M10 13a4 4 0 0 0 6 .2l4-4a4.1 4.1 0 0 0-5.8-5.8l-2.5 2.5M14 11a4 4 0 0 0-6-.2l-4 4a4.1 4.1 0 0 0 5.8 5.8l2.5-2.5",
+    history: "M3 4v5h5M3 9a9 9 0 1 1 .2 6M12 7v5l3.5 2",
+    table: "M3 4h18v16H3zM3 9h18M3 14.5h18M9 9v11",
+    import: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+    file: "M14 3H5v18h14V8l-5-5v5h5M9 12h6m-6 4h5",
+    save: "M4 3h12l5 5v13H3V3Zm3 0v6h9V3M7 21v-8h10v8",
+    vial: "M7 3h10M8 3v14a4 4 0 0 0 8 0V3M8 10h8m-4 4h4",
+    pending: "M12 4a8 8 0 1 0 .01 0M12 7.7v4.6l3.3 1.8",
+    confirmed: "m5 12 4.5 4.5L19 7",
+    rejected: "M5 12h14",
+    missing: "M12 5v9m0 4v.2",
+    close: "m6 6 12 12M18 6 6 18",
+    next: "M4 12h16m-6-6 6 6-6 6",
+    chevron: "m6 9 6 6 6-6"
+  };
+  // Only fixed icon paths and literal markup go through this template.
+  const icon = name => `<svg class="plate-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${paths[name]}"/></svg>`;
+  const mark = name => `<span class="plate-mark" data-kind="${name}" aria-hidden="true">${paths[name] ? icon(name) : ""}</span>`;
+  const heading = (name, text) => `<h2 class="plate-title">${icon(name)}${text}</h2>`;
   const form = byId("plate-review-form");
   const inputJson = byId("plate-review-candidate-json");
   const rawJson = byId("plate-review-raw-json");
@@ -303,10 +360,12 @@ if (typeof document !== "undefined") (() => {
     const values = [title, state.entryRevision || "—", state.entryId ? label : "—", state.review?.revision || "待保存"];
     [...byId("plate-review-binding").querySelectorAll("dd")].forEach((node, index) => { node.textContent = values[index]; });
     form.inert = !state.entryId;
-    byId("plate-review-close").textContent = state.entryId ? "返回实验笔记" : "返回分析";
+    byId("plate-return-label").textContent = state.entryId ? "返回实验笔记" : "返回分析";
     byId("plate-review-entry-identity").textContent = state.entryId ? `实验第 ${state.entryRevision} 版` : "请先选择实验";
-    byId("plate-review-record-identity").textContent = (state.review ? `排板第 ${state.review.revision} 版` : "新排板") +
-      (state.dirty ? " · 未保存" : "");
+    byId("plate-review-record-identity").textContent = !state.entryId ? "未选择记录" :
+      (state.review ? `排板第 ${state.review.revision} 版` : "新排板") + (state.dirty ? " · 未保存" : "");
+    page.dataset.dirty = String(state.dirty);
+    page.dataset.hasEntry = String(Boolean(state.entryId));
   }
   function normalizeCandidate(item, index) {
     const parsed = item?.parsed_value === null || item?.parsed_value === undefined ? "" : item.parsed_value;
@@ -330,7 +389,7 @@ if (typeof document !== "undefined") (() => {
       entrySelect.append(option);
     }
     entrySelect.value = state.entryId;
-  entrySelect.title = entrySelect.selectedOptions[0]?.textContent || "";
+    entrySelect.title = entrySelect.selectedOptions[0]?.textContent || "";
   }
 
   function renderRecordOptions() {
@@ -341,7 +400,7 @@ if (typeof document !== "undefined") (() => {
     }
     recordSelect.disabled = !state.entryId;
     recordSelect.value = state.review?.id || "";
-  recordSelect.title = recordSelect.selectedOptions[0]?.textContent || "";
+    recordSelect.title = recordSelect.selectedOptions[0]?.textContent || "";
   }
 
   function confirmationMap() {
@@ -473,99 +532,191 @@ if (typeof document !== "undefined") (() => {
     return [...existing, ...next];
   }
 
+  const missingReading = row => plateReadingMissing(fieldOf(row, "raw_value").value, fieldOf(row, "parsed_value").value);
+
   function selection() {
     const rows = Array.from(rowsById, ([candidateId, row]) => ({
-      candidateId, well: wellOf(row), sampleId: sampleOf(row), status: statusOf(row).value
+      candidateId, well: wellOf(row), sampleId: sampleOf(row), status: statusOf(row).value, missing: missingReading(row)
     }));
     return plateWellLayout(rows, state.selected, byId("plate-well-filter").value);
+  }
+
+  function renderOverview({counts, total, reviewed, vacant, capacity, columns, rows}) {
+    const filter = byId("plate-well-filter").value;
+    byId("plate-format").textContent = state.entryId ? `${capacity} 孔 · ${rows} × ${columns}` : "";
+    byId("plate-tally").textContent = filter ? `已显示 ${counts.visible} / ${total} 条` : `${total} 条记录`;
+    const fraction = `${reviewed} / ${total}`;
+    byId("plate-count-reviewed").textContent = total ? fraction : "尚未录入";
+    byId("plate-reviewed-inline").textContent = total ? `已复核 ${fraction}` : "";
+    const progress = byId("plate-progress");
+    progress.setAttribute("aria-valuenow", String(total ? reviewed * 100 / total : 0));
+    progress.setAttribute("aria-valuetext", `共 ${total} 条，已确认 ${counts.confirmed} 条，已排除 ${counts.rejected} 条`);
+    for (const status of ["confirmed", "rejected"]) {
+      progress.querySelector(`[data-kind="${status}"]`).style.width = `${total ? counts[status] * 100 / total : 0}%`;
+    }
+    for (const [kind, value] of Object.entries({...counts, vacant})) {
+      const node = byId("plate-count-" + kind);
+      if (node) node.textContent = state.entryId ? value : "—";
+    }
+    byId("plate-filter-empty").hidden = !filter || Boolean(counts.visible);
+  }
+
+  function renderInspection(row) {
+    for (const key of ["raw_value", "parsed_value", "unit"]) {
+      const node = byId("plate-display-" + key);
+      const value = row ? fieldOf(row, key).value.trim() : "";
+      node.textContent = value || (key === "unit" ? "" : "—");
+      node.title = value;
+    }
+    byId("plate-missing").hidden = !row || !missingReading(row);
+  }
+
+  function highlightAxes(position, attribute) {
+    const grid = byId("plate-well-grid");
+    for (const axis of grid.querySelectorAll(`.plate-axis[${attribute}]`)) axis.removeAttribute(attribute);
+    if (!position) return;
+    for (const value of [position[0], position.slice(1)]) {
+      grid.querySelector(`[data-axis="${value}"]`)?.setAttribute(attribute, "");
+    }
+  }
+
+  // Traverse the physical grid in reading order, never the order of an import.
+  function nextPendingCell() {
+    const cells = Array.from(byId("plate-well-grid").querySelectorAll(".plate-well:enabled"));
+    const index = cells.findIndex(cell => cell.getAttribute("aria-pressed") === "true");
+    const pending = cell => cell.dataset.status === "pending";
+    return cells.slice(index + 1).find(pending) || (index > 0 && cells.slice(0, index).find(pending));
   }
 
   function selectRow(current) {
     const selected = current?.candidateId || "";
     candidateRows.querySelector('[aria-current="true"]')?.removeAttribute("aria-current");
     session.select(selected);
-    rowsById.get(selected)?.setAttribute("aria-current", "true");
+    const row = rowsById.get(selected);
+    row?.setAttribute("aria-current", "true");
     const picker = byId("plate-well-sample"), open = byId("plate-open-sample");
     const sample = links.get(current?.sampleId);
     picker.value = sample?.id || "";
+    picker.title = picker.selectedOptions[0]?.textContent || "";
     picker.disabled = !current?.valid || !links.size;
     open.disabled = !current?.valid || !sample;
-    byId("plate-unbind-sample").hidden = !session.validId(current?.sampleId);
-    byId("plate-well-current").textContent = current?.valid ? `检测孔 ${current.well}` : "未选有效孔";
-    byId("plate-well-hint").textContent = !current ? (rowsById.size ? "当前筛选下没有检测孔。" : "请先添加检测孔。")
+    const unbind = byId("plate-unbind-sample");
+    const reference = session.validId(current?.sampleId);
+    unbind.hidden = !current?.sampleId;
+    unbind.textContent = sample ? "清除孔内样本" : reference ? "清除样本引用" : "清除原表标记";
+    byId("plate-well-current").textContent = current?.valid ? current.well : current ? "孔位无效" : "尚未选孔";
+    const status = byId("plate-current-status");
+    status.hidden = !current;
+    if (current) {
+      status.dataset.kind = current.status;
+      status.innerHTML = icon(current.status);
+      status.append(statuses[current.status]);
+    }
+    const next = nextPendingCell();
+    byId("plate-next").disabled = !next;
+    byId("plate-next").title = next ? "转到待复核孔 " + next.dataset.well : "当前筛选下没有其他待复核孔";
+    byId("plate-locate").disabled = !row;
+    page.querySelectorAll("[data-decision]").forEach(b => {
+      b.disabled = !current?.valid;
+      b.setAttribute("aria-pressed", String(b.dataset.decision === current?.status));
+    });
+    highlightAxes(current?.valid ? current.well : "", "data-selected");
+    renderInspection(row);
+    byId("plate-well-hint").textContent = !current ? (rowsById.size ? "当前筛选下没有检测孔。" : "添加检测孔后，可在这里关联样本。")
       : !current.valid ? "孔位重复或超出范围，请在表格中修正。"
       : state.sampleError ? "暂时无法读取实验样本，请重新打开排板。"
-      : sample ? `${sampleTitle(sample)} · ${statuses[current.status]}`
+      : sample ? sampleTitle(sample)
+      : reference ? "原样本未关联本实验，请在实验笔记中核对。"
+      : current.sampleId ? `原表标记「${current.sampleId}」· 未关联样本`
       : !links.size ? "请先在实验笔记中关联样本，再从这里选择。"
-      : session.validId(current.sampleId) ? "样本不存在或已不再关联本实验，请重新选择。"
-      : current.sampleId ? "原表标记无法定位样本，请选择本实验的样本。" : "请选择本实验的样本。";
+      : "请选择本实验的样本。";
+  }
+
+  function describeWell(cell, missing) {
+    cell.toggleAttribute("data-missing", missing);
+    cell.title = `${cell.dataset.well} · ${statuses[cell.dataset.status]}${missing ? " · 缺读数" : ""}`;
+    cell.setAttribute("aria-label", cell.title);
   }
 
   function paintWells() {
     const {items, current, invalid} = selection();
     const grid = byId("plate-well-grid");
+    const overview = plateReviewOverview(items);
+    const {columns, rows, positions, capacity} = overview;
+    const filtered = Boolean(byId("plate-well-filter").value);
     const cells = [];
-    let width = 12, height = 8;
-    const used = new Set(items.map(item => item.well));
     for (const item of items) {
-      rowsById.get(item.candidateId).hidden = !item.visible;
-      if (!item.valid) continue;
-      const column = Number(item.well.slice(1));
-      if (column > 12 || item.well.charCodeAt(0) > 72) { width = 24; height = 16; }
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = "plate-well";
-      cell.dataset.well = item.well;
-      cell.dataset.status = item.status;
-      cell.style.gridColumn = column + 1;
-      cell.style.gridRow = item.well.charCodeAt(0) - 63;
-      cell.textContent = item.well;
-      cell.title = `${item.well} · ${statuses[item.status]}`;
-      cell.setAttribute("aria-label", cell.title);
-      cell.setAttribute("aria-pressed", String(item === current));
-      cell.disabled = !item.visible;
-      cell.onclick = () => {
-        grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
-        cell.setAttribute("aria-pressed", "true");
-        selectRow(item);
-        rowsById.get(item.candidateId).scrollIntoView({block: "nearest", inline: "nearest"});
-      };
-      cells.push(cell);
+      const row = rowsById.get(item.candidateId);
+      row.hidden = !item.visible;
+      row.dataset.status = item.status;
+      fieldOf(row, "well").setAttribute("aria-invalid", String(!item.valid));
     }
     function axis(label, row, col) {
       const span = document.createElement("span");
       span.className = "plate-axis";
       span.textContent = label;
+      span.dataset.axis = label;
+      span.dataset.direction = row === 1 ? "column" : "row";
       span.setAttribute("aria-hidden", "true");
       span.style.gridColumn = col;
       span.style.gridRow = row;
       cells.push(span);
     }
     if (state.entryId) {
-      for (let c = 1; c <= width; c++) axis(c, 1, c + 1);
-      for (let r = 1; r <= height; r++) {
+      for (let c = 1; c <= columns; c++) axis(c, 1, c + 1);
+      for (let r = 1; r <= rows; r++) {
         const letter = String.fromCharCode(64 + r);
         axis(letter, r + 1, 1);
-        for (let c = 1; c <= width; c++) {
+        for (let c = 1; c <= columns; c++) {
           const well = letter + c;
-          if (used.has(well)) continue;
-          const spot = document.createElement("button");
-          spot.type = "button";
-          spot.className = "plate-vacant";
-          spot.tabIndex = -1; // The adjacent Add control is the keyboard equivalent.
-          spot.disabled = invalid || Boolean(byId("plate-well-filter").value);
-          spot.title = "添加候选孔 " + well;
-          spot.setAttribute("aria-label", spot.title);
-          spot.style.gridColumn = c + 1;
-          spot.style.gridRow = r + 1;
-          spot.onclick = () => run(() => addWell(well));
-          cells.push(spot);
+          const item = positions.get(well);
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.dataset.position = well;
+          cell.style.gridColumn = c + 1;
+          cell.style.gridRow = r + 1;
+          if (item) {
+            cell.className = "plate-well";
+            cell.dataset.well = well;
+            cell.dataset.status = item.status;
+            cell.innerHTML = icon(item.status);
+            describeWell(cell, item.missing);
+            cell.setAttribute("aria-pressed", String(item === current));
+            cell.disabled = !item.visible;
+            cell.onclick = () => {
+              grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+              cell.setAttribute("aria-pressed", "true");
+              selectRow(item);
+              grid.querySelectorAll("[data-position]").forEach(b => { b.tabIndex = b === cell ? 0 : -1; });
+            };
+          } else if (item === null) {
+            cell.className = "plate-conflict";
+            cell.title = well + " · 孔位重复";
+            cell.setAttribute("aria-label", cell.title);
+            cell.innerHTML = icon("close");
+            cell.disabled = true;
+          } else {
+            cell.className = "plate-vacant";
+            cell.tabIndex = !items.length && well === "A1" ? 0 : -1;
+            cell.disabled = Boolean(invalid) || filtered;
+            cell.title = "添加候选孔 " + well;
+            cell.setAttribute("aria-label", cell.title);
+            cell.onclick = () => run(() => addWell(well));
+          }
+          cells.push(cell);
         }
       }
     }
     grid.replaceChildren(...cells);
+    const firstTarget = grid.querySelector('[aria-pressed="true"]:enabled') || grid.querySelector('button:enabled');
+    grid.querySelectorAll('button').forEach(b => { b.tabIndex = firstTarget === b ? 0 : -1; });
     grid.hidden = !state.entryId;
-    grid.style.gridTemplateColumns = "22px repeat(" + width + ", minmax(34px, 1fr))";
+    grid.dataset.capacity = capacity;
+    grid.style.setProperty("--plate-columns", columns);
+    byId("plate-well-tip").textContent = filtered ? "切回全部状态后可点空孔添加" : "点空孔添加，选中已有孔进行复核";
+    byId("plate-well-error").textContent = invalid ? "孔位须为 A1 到 P24，且同一板次不能重复。" : "";
+    renderOverview(overview);
+    selectRow(current);
     const active = grid.querySelector('[aria-pressed="true"]');
     if (active) {
       // Keep the surrounding editor still, including for a sparse plate with only P24.
@@ -574,9 +725,28 @@ if (typeof document !== "undefined") (() => {
       if (active.offsetLeft < grid.scrollLeft || active.offsetLeft + active.offsetWidth > grid.scrollLeft + grid.clientWidth)
         grid.scrollLeft = active.offsetLeft - grid.clientWidth / 2;
     }
-    selectRow(current);
-    byId("plate-well-error").textContent = invalid ? "孔位须为 A1 到 P24，且同一板次不能重复。" : "";
     return invalid;
+  }
+
+  // Arrow keys move focus only. Native Enter and Space retain the button action.
+  function moveWellFocus(event) {
+    const cell = event.target.closest("button[data-position]");
+    if (!cell || event.altKey || event.ctrlKey || event.metaKey) return;
+    const directions = {ArrowLeft: [0,-1], ArrowRight: [0,1], ArrowUp: [-1,0], ArrowDown: [1,0]};
+    const step = directions[event.key];
+    if (!step) return;
+    event.preventDefault();
+    let row = cell.dataset.position.charCodeAt(0), col = Number(cell.dataset.position.slice(1));
+    for (;;) {
+      row += step[0];
+      col += step[1];
+      const next = event.currentTarget.querySelector(`[data-position="${String.fromCharCode(row)}${col}"]`);
+      if (!next) break;
+      if (!next.disabled) {
+        next.focus();
+        break;
+      }
+    }
   }
 
   function renderChangeSummary() {
@@ -604,12 +774,13 @@ if (typeof document !== "undefined") (() => {
     historyOutput.hidden = true;
     historyOutput.textContent = "";
     historyList.replaceChildren();
+    byId("plate-history-count").textContent = state.versions.length || "";
     if (!state.review || !state.versions.length) {
       const empty = document.createElement("li");
       empty.className = "plate-review-empty";
-      empty.textContent = "保存后可查看每次修订。";
+      empty.innerHTML = icon("file");
+      empty.append("保存后可在这里查看每次修订。");
       historyList.append(empty);
-      historyOutput.hidden = true;
       return;
     }
     for (const version of state.versions) {
@@ -618,9 +789,14 @@ if (typeof document !== "undefined") (() => {
       button.type = "button";
       const strong = document.createElement("strong");
       strong.textContent = `版本 ${version.revision}`;
+      const time = document.createElement("time");
+      time.textContent = formatTime(version.created_at);
       const small = document.createElement("small");
-      small.textContent = `${formatTime(version.created_at)} · ${version.reason}`;
-      button.append(strong, small);
+      small.textContent = version.reason;
+      button.append(strong, time, small);
+      button.dataset.revision = version.revision;
+      button.setAttribute("aria-expanded", "false");
+      button.setAttribute("aria-controls", historyOutput.id);
       button.onclick = () => run(() => showHistory(version.revision));
       item.append(button);
       historyList.append(item);
@@ -715,8 +891,12 @@ if (typeof document !== "undefined") (() => {
     if (!state.entryId) throw new Error("请先选择实验。");
     const used = new Set(Array.from(rowsById.values(), wellOf));
     if (requested && used.has(requested)) throw new Error("该孔已有记录，请先复核。");
-    const well = requested || Array.from({length: 384}, (_, i) => String.fromCharCode(65 + Math.floor(i / 24)) + (i % 24 + 1))
-      .find(value => !used.has(value));
+    // Finish an 8 × 12 plate before extending it to 16 × 24. An explicitly
+    // entered coordinate beyond H12 already denotes the larger plate.
+    const columns = used.size < 96 && !Array.from(used).some(value =>
+      isPlateCoordinate(value) && (value[0] > "H" || Number(value.slice(1)) > 12)) ? 12 : 24;
+    const well = requested || Array.from({length: columns === 12 ? 96 : 384}, (_, i) =>
+      String.fromCharCode(65 + Math.floor(i / columns)) + (i % columns + 1)).find(value => !used.has(value));
     if (!well || rowsById.size >= 384) throw new Error("每块板最多可录入 384 个检测孔。");
     const candidate = normalizeCandidate({candidate_id: crypto.randomUUID(), well}, rowsById.size);
     if (!rowsById.size) candidateRows.replaceChildren();
@@ -777,6 +957,7 @@ if (typeof document !== "undefined") (() => {
 
   async function showHistory(revision) {
     historyOutput.hidden = true;
+    historyList.querySelector('[aria-expanded="true"]')?.setAttribute("aria-expanded", "false");
     const result = await session.history(revision);
     if (!result) return;
     const {snapshot} = result;
@@ -788,6 +969,7 @@ if (typeof document !== "undefined") (() => {
         .filter(value => value || value === 0).join(" · ");
     });
     historyOutput.hidden = false;
+    historyList.querySelector(`[data-revision="${revision}"]`)?.setAttribute("aria-expanded", "true");
     historyOutput.textContent = [`第 ${revision} 版 · ${formatTime(result.created_at)}`, result.reason,
       snapshot.plate_label, `实验第 ${snapshot.entry_revision} 版`, snapshot.source_label, ...lines].join("\n");
   }
@@ -824,52 +1006,123 @@ if (typeof document !== "undefined") (() => {
 
   function mountWellPicker() {
     const notice = page.querySelector(".plate-review-notice");
-    if (notice) {
-      notice.textContent = "检测孔按录入数据排列。请对照原表手工复核，保存后可查看历次修订。";
-      notice.append(byId("plate-review-state"));
-    }
-    const heading = page.querySelector(".plate-review-header .eyebrow");
-    if (heading) heading.textContent = "检测与分析";
-    const index = page.querySelector(".plate-review-card .section-index");
-    if (index) index.textContent = "复核";
+    notice.replaceChildren(byId("plate-review-state"));
+    const header = page.querySelector(".plate-review-header");
+    byId("plate-review-heading").textContent = "排板与复核";
+    header.querySelector("p").replaceWith(notice);
+    header.querySelector(".eyebrow").remove();
+    header.firstElementChild.insertAdjacentHTML("afterbegin", '<span class="p4-seal">' + icon("plate") + '</span>');
+    byId("plate-review-close").innerHTML = icon("back") + '<span id="plate-return-label">返回分析</span>';
+    for (const [id, name] of [["refresh","refresh"],["new","plus"],["save","save"],["apply-json","import"]])
+      byId("plate-review-" + id).insertAdjacentHTML("afterbegin", icon(name));
+    const titles = page.querySelectorAll(".plate-review-card > .panel-header");
+    const review = document.createElement("button");
+    review.id = "plate-review-jump";
+    review.type = "button";
+    review.className = "button secondary";
+    review.innerHTML = icon("save") + "核对并保存";
+    review.title = "转到修订说明与保存按钮";
+    review.onclick = () => {
+      const reason = byId("plate-review-reason");
+      reason.scrollIntoView({block: "center", behavior: "instant"});
+      reason.focus({preventScroll:true});
+    };
+    titles[0].append(review);
+    titles[0].firstElementChild.innerHTML = heading("target", "孔位复核") + '<span id="plate-format"></span><span id="plate-reviewed-inline"></span>';
+    titles[1].firstElementChild.innerHTML = heading("link","当前对象");
+    titles[2].firstElementChild.innerHTML = heading("history","修订历史") + '<span id="plate-history-count"></span>';
+    const sidebar = page.querySelector(".plate-review-side");
+    const keys = {...statuses, vacant:"空孔", missing:"缺读数"};
+    sidebar.insertAdjacentHTML("afterbegin", `
+      <section class="panel plate-review-card plate-metrics">
+        <div class="panel-header">${heading("progress", "复核进度")}<strong id="plate-count-reviewed"></strong></div>
+        <div class="plate-meters">
+          <div id="plate-progress" role="progressbar" aria-label="已复核" aria-valuemin="0" aria-valuemax="100">
+            <i data-kind="confirmed"></i><i data-kind="rejected"></i>
+          </div>
+          <div class="plate-counts">${Object.entries(keys).map(([key,label]) =>
+            '<div>'+mark(key)+label+'<b id="plate-count-'+key+'"></b></div>').join("")}</div>
+        </div>
+      </section>`);
     const terms = ["实验名称", "实验版本", "板次名称", "排板版本"];
     byId("plate-review-binding").querySelectorAll("dt").forEach((node, i) => { node.textContent = terms[i]; });
     page.querySelectorAll(".plate-review-table th")[1].textContent = "样本或原表标记";
     byId("plate-review-reason").placeholder = "例如，核对了 A1 到 A8 的样本和读数";
     byId("plate-review-source-label").required = true;
     byId("plate-review-load-sample").textContent = "载入虚构示例";
-    rawJson.placeholder = "可选，粘贴原始记录";
-    inputJson.placeholder = '例如 [{"检测孔":"A1","样本":"示例甲","原始读数":"0.42"}]';
     const tools = form.querySelector(".plate-review-input-tools");
     const details = document.createElement("details");
-    const summary = document.createElement("summary");
-    summary.textContent = "导入孔位数据与原始记录";
     details.className = "plate-review-import";
+    details.innerHTML = "<summary>导入孔位数据与原始记录</summary>";
     tools.before(details);
-    details.append(summary, tools);
+    details.append(tools);
     const section = document.createElement("section");
     section.className = "plate-wells";
     section.setAttribute("aria-label", "检测孔位图");
     section.innerHTML = `
       <div class="plate-well-actions">
-        <strong>检测孔位图</strong>
+        <strong id="plate-tally"></strong><small id="plate-well-tip"></small>
+        <button id="plate-next" type="button" class="button secondary">下个待复核 ${icon("next")}</button>
         <select id="plate-well-filter" aria-label="按复核状态筛选">
           <option value="">全部状态</option><option value="pending">待复核</option>
           <option value="confirmed">已确认</option><option value="rejected">已排除</option>
         </select>
-        <button id="plate-well-add" type="button" class="button secondary">添加检测孔</button>
+        <button id="plate-well-add" type="button" class="button secondary">${icon("plus")}添加检测孔</button>
       </div>
-      <small class="plate-map-key">点击空位添加候选孔，也可用「添加检测孔」后修改孔号。空位没有读数。</small>
-      <div id="plate-well-grid" role="group" aria-label="选择检测孔" hidden></div>
-      <div id="plate-well-error" role="alert"></div>
-      <div class="plate-well-actions">
-        <strong id="plate-well-current">未选检测孔</strong>
-        <select id="plate-well-sample" aria-label="为所选检测孔指定样本" disabled></select>
-        <button id="plate-unbind-sample" type="button" class="button secondary" hidden>清除孔内样本</button>
-        <button id="plate-open-sample" type="button" class="button primary" disabled>查看样本与冻存位置</button>
-      </div>
-      <p id="plate-well-hint" role="status"></p>`;
+      <p id="plate-filter-empty" hidden>没有符合条件的孔位，切回全部状态可继续录入。</p>
+      <div class="plate-deck">
+        <div class="plate-carrier">
+          <div id="plate-well-grid" role="group" aria-label="选择检测孔，方向键定位，回车选择" hidden></div>
+          <div id="plate-well-error" role="alert"></div>
+          <div class="plate-key">${Object.entries(statuses).map(([key,text])=>'<span>'+mark(key)+text+'</span>').join("")}<span>${mark("vacant")}空孔</span></div>
+        </div>
+        <section class="plate-probe" aria-label="所选孔位">
+          <div class="plate-read-head"><span>检测孔</span><strong id="plate-well-current"></strong>
+            <span id="plate-current-status" hidden></span>
+            <button type="button" class="button secondary" id="plate-locate">${icon("table")}编辑明细</button></div>
+          <div class="plate-reads"><span>原始读数 <strong id="plate-display-raw_value"></strong></span>
+            <span>解析读数 <strong id="plate-display-parsed_value"></strong> <small id="plate-display-unit"></small></span>
+            <small id="plate-missing" hidden>缺读数</small></div>
+          <div class="plate-decisions" role="group" aria-label="设置当前孔复核状态">
+            ${Object.entries(statuses).map(([key,label])=>'<button type="button" data-decision="'+key+'">'+icon(key)+label+'</button>').join("")}
+          </div>
+          <p id="plate-well-hint" role="status"></p>
+          <div class="plate-well-actions">
+            <select id="plate-well-sample" aria-label="为所选检测孔指定样本" disabled></select>
+            <button id="plate-unbind-sample" type="button" class="button secondary" hidden>清除孔内样本</button>
+            <button id="plate-open-sample" type="button" class="button primary" disabled>${icon("vial")}查看样本与冻存位置</button>
+          </div>
+        </section>
+      </div>`;
     form.prepend(section);
+    const grid = byId("plate-well-grid");
+    grid.onkeydown = moveWellFocus;
+    grid.onpointerover = e => highlightAxes(e.target.closest("[data-position]")?.dataset.position,"data-hover");
+    grid.onpointerleave = () => highlightAxes(null,"data-hover");
+    byId("plate-next").onclick = () => {
+      const target = nextPendingCell();
+      if (!target || state.busy) return;
+      target.click();
+      target.scrollIntoView({block: "nearest", inline: "nearest"});
+      target.focus({preventScroll: true});
+    };
+    byId("plate-locate").onclick = () => {
+      const row = rowsById.get(state.selected);
+      if (row) fieldOf(row, "raw_value").focus();
+    };
+    section.querySelectorAll("[data-decision]").forEach(button => {
+      button.onclick = () => {
+        const row = rowsById.get(state.selected);
+        if (!row || row.hidden || state.busy) return;
+        const field = statusOf(row);
+        if (field.value === button.dataset.decision) return;
+        field.value = button.dataset.decision;
+        field.dispatchEvent(new Event("input",{bubbles:true}));
+        field.dispatchEvent(new Event("change",{bubbles:true}));
+      };
+    });
+    form.querySelector(".plate-review-form-grid").insertAdjacentHTML("beforebegin",heading("file","板次与来源"));
+    form.querySelector(".plate-review-table-wrap").insertAdjacentHTML("beforebegin",heading("table","逐孔明细"));
     byId("plate-well-add").onclick = () => run(() => addWell());
     byId("plate-well-filter").onchange = paintWells;
     byId("plate-well-sample").onchange = event => {
@@ -932,9 +1185,9 @@ if (typeof document !== "undefined") (() => {
       if (candidateRows.contains(event.target)) {
         rowsEdited = true;
         const row = event.target.closest("tr");
-        if (["sample_id", "well"].includes(event.target.dataset.plateField)) resetConfirmation(row);
+        if (["sample_id", "well", "raw_value", "parsed_value", "unit"].includes(event.target.dataset.plateField)) resetConfirmation(row);
         if (event.target.dataset.plateConfirmation === "status" ||
-            ["sample_id", "well"].includes(event.target.dataset.plateField)) paintWells();
+            ["sample_id", "well", "raw_value", "parsed_value", "unit"].includes(event.target.dataset.plateField)) paintWells();
       }
       changed();
     });

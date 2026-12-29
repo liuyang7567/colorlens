@@ -36,9 +36,45 @@ for(const rawName of entries){
 if(!metadata)throw Error('package.json missing from ASAR');
 const required=['package.json','shell/main.cjs','shell/preload.cjs','bundle/index.html','bundle/studio-flow.js','bundle/studio-flow.css',
   'bundle/reading-photo.js','bundle/reading-history.js','bundle/sample-batch.css','bundle/project-period.js',
+  'shell/preview-lab.mjs','shell/workspace.mjs','shell/station.mjs','engine/scripts/local-db.mjs',
+  'bundle/flow-compact.css','bundle/flow-contrast.css','bundle/flow-frame.css','bundle/flow-wave.svg','bundle/flow-finish.css',
+  'bundle/plate-studio.css','bundle/plate-review.js','bundle/plate-studio-720.webp',
+  'bundle/equipment-gallery.css','bundle/equipment-schedule.css','bundle/cloud.js',
+  'engine/src/equipment.mjs','engine/src/project-workbench.mjs',
   'engine/src/reading-reviews.mjs','engine/migrations/0018_reading_reviews.sql'];
 const missing=required.filter(name=>!(name in manifest));
 if(missing.length)throw Error('Required packaged files missing: '+missing.join(', '));
+// Cross-check every file from the packaged roots in both directions.
+function filesIn(folder){
+  return fs.readdirSync(folder,{withFileTypes:true,recursive:true}).flatMap(item=>{
+    if(item.isSymbolicLink())throw Error('Unexpected linked resource: '+item.name);
+    return item.isFile()?[path.relative(folder,path.join(item.parentPath,item.name)).replaceAll('\\','/')]:[];
+  });
+}
+const diskFiles=['assets/icon.ico','engine/scripts/local-db.mjs','package.json'];
+for(const dir of ['bundle','shell','engine/src','engine/migrations']){
+  for(const asset of filesIn(path.join(root,dir))){
+    const name=dir+'/'+asset;
+    if(allowed.some(pattern=>pattern.test(name)))diskFiles.push(name);
+  }
+}
+const omitted=diskFiles.filter(f=>!(f in manifest));
+if(omitted.length)throw Error('Files missing from ASAR: '+omitted.join(', '));
+if(Object.keys(manifest).length!==diskFiles.length)throw Error('Extra package entries');
+const runtime={};
+if(path.basename(file)==='app.asar'){
+  const resourceDir=path.join(path.dirname(file),'runtime');
+  const runtimeRules=pkg.build.extraResources.find(r=>r.to==='runtime').filter.map(globToRegExp);
+  const originals=filesIn(path.join(root,'runtime')).filter(f=>runtimeRules.some(pattern=>pattern.test(f)));
+  const copies=filesIn(resourceDir);
+  if(originals.length!==copies.length||copies.some(f=>!originals.includes(f)))throw Error('Runtime file list mismatch');
+  for(const f of copies){
+    if(forbidden.test(f))throw Error('Disallowed runtime content: '+f);
+    const src=fs.readFileSync(path.join(root,'runtime',f)), dst=fs.readFileSync(path.join(resourceDir,f));
+    if(!src.equals(dst))throw Error('Runtime resource changed: '+f);
+    runtime[f]=createHash('sha256').update(dst).digest('hex');
+  }
+}
 const forbiddenMatches=entries.filter(name=>forbidden.test(name));
 if(forbiddenMatches.length)throw Error('Forbidden packaged files: '+forbiddenMatches.join(', '));
 console.log(JSON.stringify({
@@ -49,5 +85,7 @@ console.log(JSON.stringify({
   whitelist:allowed.length===0?'not declared':`${allowed.length} build.files patterns checked for every ASAR entry`,
   forbiddenMatches,
   requiredChecked:required.length,
+  workspaceFiles:diskFiles.length,
+  runtime,
   sha256:manifest
 },null,2));

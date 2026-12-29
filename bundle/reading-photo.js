@@ -12,11 +12,13 @@
 
   // Include the analysis owner, not just the visible notebook entry. Snapshot mutable values separately.
   function target() {
-    if (state.busy || state.path !== 'instrument' || document.documentElement.dataset.workspaceView !== 'analysis') return null;
+    if (state.busy || window.ColorLensLesson?.active || state.path !== 'instrument' ||
+        document.documentElement.dataset.workspaceView !== 'analysis') return null;
     const book = window.ColorLensNotebook;
     const entry = book.getEntry();
     const link = book.analysisLink();
-    if (entry && (entry.deleted || entry.data.status !== 'draft' || link.entry_id !== entry.id)) return null;
+    if (entry ? entry.deleted || entry.data.status !== 'draft' || link.entry_id !== entry.id ||
+      link.entry_revision !== entry.revision : link.entry_id) return null;
     const method = state.assayId === 'qpcr' ? 'qPCR' : window.ColorLensElisa.active() ? 'ELISA' : 'OD';
     const prefix = prefixes[method];
     const field = $(prefix + '-csv');
@@ -24,11 +26,70 @@
     const type = method === 'qPCR' ? $('qpcr-input-type').value : '';
     const standard = method === 'qPCR' && $('qpcr-method').value === 'standard';
     const controls = $(prefix + '-workspace').querySelectorAll('select,input:not([type=file]),textarea');
-    const signature = JSON.stringify([entry?.id, entry?.revision, link.entry_id, link.entry_revision,
+    const signature = JSON.stringify([window.COLORLENS?.user?.id, entry?.id, link.entry_id,
+      $('shared-experiment-name')?.value, $('experiment-date')?.value,
       state.mode, $('assay-select').value, $('elisa-mode').value, $(prefix + '-filename').textContent,
       ...Array.from(controls, item => item === field ? null : [item.id, item.value, item.checked])]);
-    return {entry, field, route: location.hash, method, assay: state.assayId, text: field.value,
+    return {entry, revision: entry?.revision, field, route: location.hash, method, assay: state.assayId, text: field.value,
       type, standard, simulated, signature};
+  }
+
+  // Importers invalidate the previous result synchronously. Keep the original nodes
+  // (including chart listeners) and restore without re-entering a failed renderer.
+  function checkpoint(owner, csv) {
+    const prefix = prefixes[owner.method];
+    const workspace = $(prefix + '-workspace');
+    const name = $(prefix + '-filename'), simulated = $(prefix + '-simulated');
+    const filename = state.instrumentFilename, result = state.instrumentResult;
+    const locked = instrumentSimulatedLocked, label = name.textContent, wasLocked = simulated.disabled;
+    const fields = new Set([owner.field, simulated, ...workspace.querySelectorAll('select,input:not([type=file]),textarea')]);
+    const undo = [];
+    for (const field of fields) {
+      const {value, checked, disabled} = field;
+      undo.push(() => {
+        if (field.value !== value) field.value = value;
+        if (field.checked !== checked) field.checked = checked;
+        field.disabled = disabled;
+      });
+    }
+    const od = owner.method === 'OD';
+    const save = $(od ? 'od-save-result' : prefix + '-save');
+    const actions = owner.method === 'ELISA' ? save.parentElement : save;
+    const hidden = actions?.hidden;
+    const content = [name, $(od ? 'od-status' : prefix + '-status'), $(prefix + '-result')];
+    if (od) content.push($('instrument-source-badge'),
+      ...workspace.querySelectorAll('.instrument-preview[open] > :is(p,.instrument-mapping,.table-scroll)'));
+    for (const node of content) {
+      const children = node.childNodes && [...node.childNodes], text = node.textContent;
+      undo.push(() => {
+        if (children) {
+          if (children.length !== node.childNodes.length || children.some((child, i) => node.childNodes[i] !== child))
+            node.replaceChildren(...children);
+        } else node.textContent = text;
+      });
+    }
+    return () => {
+      if (!od && (name.textContent !== label || simulated.disabled !== wasLocked)) {
+        // The existing loaders own private filename and simulation locks. Use
+        // the validated schema even when the old table was blank or unfinished.
+        const loader = owner.method === 'ELISA' ? window.ColorLensElisa : window.ColorLensQpcr;
+        const placeholder = owner.method === 'ELISA' ? '也可粘贴带英文表头的 Excel 数据' : '也可直接粘贴带表头的 Excel 表格';
+        const previous = label === placeholder ? 'pasted-' + prefix + '.csv' : label;
+        try { loader.loadCsv(owner.method === 'ELISA' ? owner.text : csv, previous, wasLocked); }
+        catch { /* A failing importer must never prevent restoration of the inputs. */ }
+      }
+      for (const restore of undo) restore();
+      state.instrumentFilename = filename;
+      instrumentSimulatedLocked = locked;
+      state.instrumentResult = result;
+      if (actions) actions.hidden = hidden;
+      if (owner.method === 'qPCR') {
+        const quick = $('qpcr-entrymode').value === 'quick';
+        $('qpcr-quick').hidden = !quick;
+        $('qpcr-batch').hidden = quick;
+        $('qpcr-treated-label').hidden = !quick;
+      }
+    };
   }
 
   function writeInput(owner, csv, simulated) {
@@ -49,12 +110,12 @@
       // Follow the OD value importer instead, retaining the settings and its simulation lock.
       owner.field.value = csv;
       state.instrumentFilename = name;
-      $('instrument-filename').textContent = name + ' · 照片数字已核对';
       instrumentSimulatedLocked = simulated;
       $('instrument-simulated').checked = simulated;
       $('instrument-source-badge').textContent = simulated ? '模拟读数' : '照片数字 · 已核对';
       owner.field.dispatchEvent(new Event('input', {bubbles: true}));
       window.ColorLensMethods.renderPath();
+      return name;
     }
   }
 
@@ -122,7 +183,7 @@
 
   function open() {
     if (active?.open || !window.ColorLensElisa || !window.ColorLensQpcr || !window.ColorLensNotebook) return false;
-    const owner = target();
+    let owner = target();
     if (!owner) {
       toast('请在可编辑的仪器分析页操作，并等待当前任务结束。', true);
       return false;
@@ -137,7 +198,7 @@
     const listeners = new AbortController();
     const simulated = el('simulated');
     const confirm = el('confirm');
-    let original = null, rotation = 0, saving = false;
+    let original = null, rotation = 0, saving = false, retained = null;
     const keepLabel = el('keep-label');
     if (keepLabel) keepLabel.hidden = !owner.entry;
     let writing = false, stale = false, source = null, demo = false, points = [], corner = 0, pointer = null;
@@ -153,17 +214,23 @@
       if (active === dialog) active = null;
       if (dialog.open) dialog.close();
       dialog.remove();
-      source = review = null;
+      source = review = original = retained = null;
     }
-    function current() {
-      if (!dialog.open || active !== dialog || stale) return false;
-      if (core.sameTarget(owner, target())) return true;
+    function expire(message) {
       next();
       stale = true;
       el('setup').disabled = el('back').disabled = el('apply').disabled = confirm.disabled = true;
       confirm.checked = false;
-      status('实验、方法或原输入已变化。本次识别已失效，原输入已保留。请取消后重新打开。', true);
+      status(message, true);
       return false;
+    }
+    function current() {
+      if (!dialog.open || active !== dialog || stale) return false;
+      const now = target();
+      if (core.sameTarget(owner, now) && owner.revision === now.revision) return true;
+      return expire(retained
+        ? '原图与核对记录已保存在原实验。实验或输入已变化，重试已失效，未填表。请关闭后回到原实验核对。'
+        : '实验、方法或原输入已变化。本次识别已失效，原输入已保留。请取消后重新打开。');
     }
     function error(e) {
       status(e.message || '照片读取失败，请更换图片。', true);
@@ -291,6 +358,11 @@
 
     function summary() {
       if (!review || stale) return;
+      if (retained) {
+        el('apply').disabled = !confirm.checked;
+        status('原图与核对记录已保存。仅重试填表，不重复保存原图，也不会自动归档。');
+        return;
+      }
       let pending = 0, skipped = 0, corrected = 0, changed = 0;
       for (const item of review.entries) {
         if (item.skip) { skipped++; continue; }
@@ -431,7 +503,7 @@
       } catch (e) { error(e); }
     }
     function back() {
-      if (!current()) return;
+      if (retained || saving || !current()) return;
       if (dirty && el('back').textContent !== '放弃更正并重选') {
         el('back').textContent = '放弃更正并重选';
         status('重新框选会清除本轮更正，原始仪器表不会改变。再次点击可继续。', true);
@@ -448,17 +520,76 @@
       status('尚未写入仪器表格。');
       enableSetup(); draw();
     }
+    function acceptRetention(fileId, csv, lock, meta) {
+      if (!dialog.open || active !== dialog) return false;
+      const now = target();
+      const file = now?.entry?.attachments?.find(item => item.id === fileId);
+      // retainReading advances the notebook pointer by one revision. Never
+      // rebase a changed form, another experiment, or an older attachment.
+      if (stale || !fileId || !file || !file.sha256 || file.entry_id !== owner.entry.id ||
+          owner.entry.attachments.some(item => item.id === fileId) ||
+          now.revision !== owner.revision + 1 || !core.sameTarget({...owner, entry: now.entry}, now)) {
+        return expire('原图保存后，实验版本、附件或输入已变化。未填表，请关闭后回到原实验核对。');
+      }
+      owner = now;
+      retained = {fileId, sha256: file.sha256, csv, lock, meta};
+      return true;
+    }
+    async function verifyRetry() {
+      status('正在核对实验版本、原图和逐格记录…');
+      const file = {id: retained.fileId, sha256: retained.sha256};
+      const matches = await window.ColorLensCloud.verifyReading(owner.entry.id, file, retained.meta, retained.csv);
+      if (!current()) return false;
+      if (!matches) return expire('原图或逐格记录与本次核对不一致，未填表。请关闭后回到原实验核对。');
+      // Read the revision last so an edit during the file integrity check also invalidates the retry.
+      const latest = await window.ColorLensCloud.api('/api/notebook/entry/' + owner.entry.id);
+      if (!current()) return false;
+      if (latest.id !== owner.entry.id || latest.revision !== owner.revision || latest.deleted ||
+          latest.data.status !== 'draft' || !latest.attachments.some(item => item.id === file.id &&
+            item.entry_id === latest.id && item.sha256 === file.sha256)) {
+        return expire('原图与核对记录已保存。实验版本或附件已变化，重试已失效，未填表。请关闭后回到原实验核对。');
+      }
+      return true;
+    }
+    function fillFailed(e) {
+      confirm.checked = false;
+      el('apply').disabled = true;
+      if (retained) {
+        // Only the exact confirmed table may reuse the saved review.
+        el('back').disabled = el('keep').disabled = simulated.disabled = true;
+        for (const field of el('list').querySelectorAll('input')) field.disabled = true;
+        el('cancel').textContent = '关闭并保留原图';
+        el('apply').textContent = '仅重试填表';
+        el('confirm-label').textContent = '确认按已保存的核对记录重试填表';
+        status('原图与核对记录已保存，填表未完成，原输入已保留。重新勾选后可仅重试填表。' + e.message, true);
+      } else {
+        status('填表未完成，原输入已保留。请重新确认后重试。' + e.message, true);
+      }
+    }
     async function apply() {
-      if (saving) return;
+      if (saving || writing) return;
       if (!review || confirm.disabled || !confirm.checked || !current()) return;
       try {
         const {csv, count} = core.compose(review, confirm.checked);
         window.ColorLensCsv.parse(csv, review.header);
         const lock = demo || simulated.checked || (review.options.useTemplate && owner.simulated);
         if (!current()) return;
-        let fileId;
         const keep = Boolean(owner.entry && el('keep')?.checked);
-        if (keep) {
+        if (retained) {
+          if (!keep || csv !== retained.csv || lock !== retained.lock) {
+            return expire('核对内容与已保存记录不一致，未填表。请关闭后回到原实验核对。');
+          }
+          saving = dialog.inert = true;
+          try {
+            if (!await verifyRetry() || !current()) return;
+          } catch (e) {
+            if (!current()) return;
+            if (e.status === 404 || e.status === 409)
+              return expire('实验或原图核对记录已变化，重试已失效，未填表。请关闭后回到原实验核对。');
+            fillFailed(e);
+            return;
+          } finally { saving = dialog.inert = false; }
+        } else if (keep) {
           let nextRow = 0;
           const meta = {
             method: owner.method, column: review.options.column, assay: owner.assay,
@@ -474,17 +605,29 @@
           saving = dialog.inert = true;
           status('正在保存原图和逐格核对记录…');
           try {
-            fileId = await window.ColorLensNotebook.retainReading(owner.entry, original, meta, csv, current);
+            const fileId = await window.ColorLensNotebook.retainReading(owner.entry, original, meta, csv, current);
+            if (!acceptRetention(fileId, csv, lock, meta)) return;
           } finally { saving = dialog.inert = false; }
         }
+        let restore;
         writing = true;
         try {
-          writeInput(owner, csv, lock);
-          window.ColorLensReadingHistory?.record(owner, csv, lock, fileId);
+          if (retained && !window.ColorLensReadingHistory?.record) throw Error('无法关联已保存的核对记录。');
+          restore = checkpoint(owner, csv);
+          const filename = writeInput(owner, csv, lock);
+          if (retained && (owner.field.value !== csv || $(prefixes[owner.method] + '-simulated').checked !== lock))
+            throw Error('无法确认表格与核对记录一致。');
+          window.ColorLensReadingHistory?.record(owner, csv, lock, retained?.fileId);
+          // An observed filename change permanently resets the preview's original-column mapping.
+          if (filename) $('instrument-filename').textContent = filename + ' · 照片数字已核对';
+        } catch (e) {
+          restore?.();
+          fillFailed(e);
+          return;
         } finally { writing = false; }
         close();
         owner.field.focus();
-        toast('已填入 ' + count + ' 格' + (lock ? '模拟' : '') + '数字，当前仍是未归档草稿。请核对其余输入与参数，再继续整理并保存。');
+        toast((keep ? '原图与核对记录已保存。' : '') + '已填入 ' + count + ' 格' + (lock ? '模拟' : '') + '数字，当前仍是未归档草稿。请核对其余输入与参数，再继续整理并保存。');
       } catch (e) { error(e); }
     }
 

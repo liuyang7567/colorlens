@@ -1,0 +1,73 @@
+/* Flow P4 · 图像分析与仪器读数。加载在现有工作台样式之后。 */
+#analysis-view :is(#photo-workspace .results-overview, #instrument-workspace .instrument-chart) .chart-title {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#analysis-view :is(#photo-workspace .results-overview, #instrument-workspace .instrument-chart) .chart-title > span {
+  min-inline-size: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* 旧模板给连接箭头写了固定的浅色。 */
+#analysis-view #photo-workspace .closest-title > span {
+  color: var(--muted) !important;
+}
+
+/* 保留原来的 22px 编号区。只覆盖行内 background 简写中的 image 层，
+   上方完全透明，实测 RGB 仍由原来的 background-color 绘制。 */
+#analysis-view #photo-workspace .pair-swatches > span {
+  background-image: linear-gradient(to top,
+    var(--paper) 21px, var(--line) 21px 22px, transparent 22px) !important;
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 抵消旧版在此宽度段的 column-reverse，保持按钮顺序和分组。 */
+@media (min-width: 641px) and (max-width: 1150px) {
+  #analysis-view:has(> #photo-workspace:not([hidden])) > .page-heading > .heading-actions {
+    flex: 1 1 100%;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px 8px;
+    margin-block-start: 0;
+  }
+
+  #analysis-view:has(> #photo-workspace:not([hidden])) .heading-actions > :is(.bench-switch, .mode-switch) {
+    flex: none;
+  }
+
+  #analysis-view:has(> #photo-workspace:not([hidden])) #analysis-context-label {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* 页面已有滚动内边距避开全局顶栏。定位方法面板时再为上方操作行留位。 */
+#analysis-view:has(> :where(#photo-workspace, #instrument-workspace):not([hidden])) > .method-panel {
+  scroll-margin-block-start: min(144px, 22vh);
+}
+
+/* 给仪器结果首行留出一行顶栏高度，保留原有章节标题的定位间距。 */
+#analysis-view #instrument-workspace #instrument-result {
+  scroll-margin-block-start: var(--st-high, 47px);
+}
+
+#analysis-view:has(> :where(#photo-workspace, #instrument-workspace):not([hidden]))
+  > :is(.page-heading, .method-panel, #instrument-workspace)
+  :where(button, a[href], input, select, textarea, summary, [tabindex="0"]),
+#analysis-view #photo-workspace :is(.studio-commandbar, .image-toolbar, .results-panel)
+  :where(button, a[href], input, select, textarea, summary, [tabindex="0"]) {
+  scroll-margin-block: 16px 24px;
+}

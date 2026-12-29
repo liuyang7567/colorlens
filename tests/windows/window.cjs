@@ -1,9 +1,9 @@
 const fs=require('node:fs'), path=require('node:path'),{spawn}=require('node:child_process'),{setTimeout:sleep}=require('node:timers/promises');
 const {chromium}=require('playwright');
-const root=path.resolve(__dirname,'../..'), dev=process.env.CL_FLOW_DEV==='1', exe=dev?require('electron'):process.env.CL_EXE||path.join(root,'release-flow-p3/win-unpacked/ColorLens-Flow-P3.exe');
-async function start(out,profile){
+const root=path.resolve(__dirname,'../..'), dev=process.env.CL_FLOW_DEV==='1', exe=dev?require('electron'):process.env.CL_EXE||path.join(root,'release-flow-p4/win-unpacked/ColorLens-Flow-P4.exe');
+async function start(out,profile,{demo=false}={}){
   fs.mkdirSync(profile,{recursive:true});
-  const cmd=spawn(exe,[...(dev?[root]:[]),'--user-data-dir='+profile,'--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--lang=zh-CN'],{cwd:out,windowsHide:true,stdio:['ignore','pipe','pipe']});
+  const cmd=spawn(exe,[...(dev?[root]:[]),'--user-data-dir='+profile,...(demo?['--colorlens-demo']:[]),'--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--lang=zh-CN'],{cwd:out,windowsHide:true,stdio:['ignore','pipe','pipe']});
   let msg='';for(const log of [cmd.stderr,cmd.stdout])log.on('data',data=>{msg+=data.toString();});
   async function stop(){if(cmd.exitCode===null)cmd.kill();await sleep(320)}
   try{
@@ -16,7 +16,7 @@ async function start(out,profile){
     ctx.on('page',setup);for(const page of ctx.pages())setup(page);
     ctx.on('request',r=>{if(/^https?:|^wss?:/.test(r.url()))external.push(r.url());});
     ctx.on('response',r=>{if(r.url().includes('api/')||!r.ok())network.push([r.status(),r.url().slice(0,98)])});
-    for(let i=0;i<48;i++){p=ctx.pages().find(q=>q.url().startsWith('colorlens:'));if(p)break;await sleep(130)}
+    for(let i=0;i<100;i++){p=ctx.pages().find(q=>q.url().startsWith('colorlens:'));if(p)break;await sleep(130)}
     if(!p)throw Error('Page failed: '+msg.slice(-980));
     await p.waitForLoadState('domcontentloaded');await sleep(1200);
     if(!fs.existsSync(path.join(profile,'Lab/workspace.sqlite')))throw Error('Isolated workspace not created');

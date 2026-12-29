@@ -104,6 +104,8 @@ html[data-workbench-theme=dark] #equipment-page{--eq-orange:#ffd88e;--eq-bg:#153
 #equipment-schedule .eq-choice span{font-size:13px;color:var(--muted)}
 #equipment-schedule .eq-choice b{font-size:clamp(20px,1.7vw,28px);font-weight:660;letter-spacing:-.025em;line-height:1.35}
 #equipment-schedule .eq-choice b.eq-prompt{font-size:19px}
+#equipment-schedule #equipment-book-return-week:not([hidden]){justify-self:start;margin-top:4px;padding:6px 12px;min-height:34px;border-radius:10px;color:var(--green);background:var(--paper);border:1px solid var(--eq-edge);font-size:13px}
+#equipment-schedule #equipment-book-return-week:hover{box-shadow:inset 0 0 0 1px var(--green)}
 #equipment-schedule #equipment-book-form>*{min-width:0}
 #equipment-page #equipment-book-form label{margin:0}
 #equipment-page #equipment-book-form .spectral-select-mount{border-radius:11px;background-color:var(--st-field)}

@@ -98,6 +98,7 @@ export const scheduleMarkup=`
           <strong id="equipment-book-device"></strong>
           <span id="equipment-book-date"></span>
           <b id="equipment-book-range"></b>
+          <button type="button" class="button secondary" id="equipment-book-return-week" hidden>返回所选周</button>
         </div>
         <div id="equipment-book-times" hidden>
           <label>开始时间<input id="equipment-book-start" type="datetime-local" required></label>
@@ -144,12 +145,20 @@ export function mountSchedule(page,{changed,isCurrent}){
   const validLength=()=>Number.isInteger(duration())&&duration()>0&&duration()<=10080;
   const toEnd=at=>Number.isFinite(at)&&validLength()?localInput(at+duration()*minute):'';
 
+  // Keep a draft when browsing. A genuine cross-week reservation is visible
+  // on both pages, but an end exactly at midnight does not occupy the next day.
+  function outsideWeek(from,until){
+    const first=dates[week*7];
+    return !manual&&until>from&&!intersects(from,until,+first,+moveDate(first,7));
+  }
   function problem(now){
     if(!manual&&!validLength())return '请输入 1 至 10080 之间的整数分钟数。';
     if(!start.value&&!manual)return '点选空闲格，每格 30 分钟。';
     if(!manual&&end.value!==toEnd(parseLocal(start.value)))return '请重新选择开始时段。';
-    const invalid=scheduleProblem(device,parseLocal(start.value),parseLocal(end.value),now,manual);
+    const from=parseLocal(start.value),until=parseLocal(end.value);
+    const invalid=scheduleProblem(device,from,until,now,manual);
     if(invalid)return invalid;
+    if(outsideWeek(from,until))return '所选时段不在当前周，请返回核对或重新选时。';
     if(entry.selectedOptions[0]?.dataset.stale)return '关联实验有变动，请重新选择或取消关联。';
     return '';
   }
@@ -158,7 +167,12 @@ export function mountSchedule(page,{changed,isCurrent}){
     const from=parseLocal(start.value),until=parseLocal(end.value),issue=problem(now);
     const ready=Number.isFinite(from),complete=ready&&until>from;
     const display=byId('book-range');
-    byId('book-date').textContent=ready?dateKey(from)+'  '+weekday.format(from):'本机时间';
+    const away=outsideWeek(from,until);
+    const index=away?dates.findIndex(d=>dateKey(d)===dateKey(from)):-1;
+    const back=byId('book-return-week');
+    back.hidden=index<0;
+    if(index>=0)back.textContent='返回第 '+(Math.floor(index/7)+1)+' 周核对';
+    byId('book-date').textContent=ready?(away?'已选 · ':'')+dateKey(from)+'  '+weekday.format(from):'本机时间';
     display.textContent=complete?clock(from)+' – '+(dateKey(from)!==dateKey(until)?shortDate(new Date(until))+' ':'')+clock(until)
       :manual?'填写起止时间':'请选择时段';
     display.classList.toggle('eq-prompt',!complete);
@@ -250,7 +264,8 @@ export function mountSchedule(page,{changed,isCurrent}){
     table.tBodies[0].replaceChildren(rows);
     update();
     if(position){
-      const selected=cells.find(c=>c.button.classList.contains('eq-first'));
+      const selected=cells.find(c=>c.button.classList.contains('eq-first'))||
+        cells.find(c=>c.button.getAttribute('aria-pressed')==='true');
       scrollToRow(selected?selected.row-2:16);
     }
   }
@@ -322,6 +337,18 @@ export function mountSchedule(page,{changed,isCurrent}){
     week=Number(button.dataset.week);
     dates=twoWeeks(Date.now());
     renderWeek();
+  };
+  byId('book-return-week').onclick=()=>{
+    if(!live()||form.hidden||manual)return;
+    dates=twoWeeks(Date.now());
+    const from=parseLocal(start.value);
+    const day=Number.isFinite(from)?dates.findIndex(d=>dateKey(d)===dateKey(from)):-1;
+    if(day>=0)week=Math.floor(day/7);
+    renderWeek();
+    const selected=cells.find(c=>c.button.classList.contains('eq-first')&&!c.button.disabled);
+    const target=selected?.button||weeks[week];
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'nearest',inline:'nearest'});
   };
   byId('schedule-now').onclick=()=>{
     if(!live())return;
@@ -412,7 +439,13 @@ export function mountSchedule(page,{changed,isCurrent}){
   function read(record){
     if(device!==record||!isCurrent(record)||form.hidden||page.hidden||root.closest('[hidden]'))
       throw new Error('设备已切换，请核对当前设备。');
-    const issue=problem(Date.now());
+    const now=Date.now();
+    if(!manual&&dateKey(dates[0])!==dateKey(now)){
+      dates=twoWeeks(now);
+      renderWeek();
+      throw new Error(problem(now)||'日期已变更，请核对更新后的周历再确认预约。');
+    }
+    const issue=problem(now);
     if(issue){update();throw new Error(issue);}
     return {start:new Date(parseLocal(start.value)).toISOString(),end:new Date(parseLocal(end.value)).toISOString()};
   }

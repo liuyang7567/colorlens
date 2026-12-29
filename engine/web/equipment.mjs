@@ -69,7 +69,26 @@ export function mountEquipment(){
     (selected?.closest('[hidden]')?element('equipment-find'):selected)?.focus({preventScroll:true});
   };
   element('equipment-see-admin').onclick=()=>{admin.open=true;admin.scrollIntoView({block:'start'});admin.querySelector('summary').focus({preventScroll:true});};
-  element('equipment-see-agenda').onclick=()=>{agenda.scrollIntoView({block:'start'});week.focus({preventScroll:true});};
+  // An overnight checkout must still be reachable after the date or filter changes.
+  const activeUse=()=>current?.bookings.find(b=>b.status==='confirmed'&&b.started_at!=null&&b.owner===settings.user_id);
+  element('equipment-see-agenda').onclick=()=>{
+    const active=activeUse();
+    if(active){
+      if(!agenda.querySelector('[data-use="return"]')){
+        week.value=dateKey(active.starts_at);
+        bookingState.value='all';
+        renderBookings();
+      }
+      const target=agenda.querySelector('[data-use="return"]');
+      if(target){
+        target.scrollIntoView({block:'center'});
+        target.focus({preventScroll:true});
+        return;
+      }
+    }
+    agenda.scrollIntoView({block:'start'});
+    week.focus({preventScroll:true});
+  };
   let workspace='private',settings=null,listing=null,current=null,booking=null,dirty=false;
   const status=value=>{element('equipment-status').textContent=value;};
   const mayReplace=async invoker=>!page.inert&&(!dirty||await confirmWorkspaceAction(page,'放弃未提交输入',
@@ -122,10 +141,13 @@ export function mountEquipment(){
     target.append(grid);
     grid.querySelector('[data-first]')?.focus({preventScroll:true});
   }
+  function appointmentLabel(device,item){
+    return device.code+' · '+device.name+'，'+displayTime(item.start)+' 至 '+displayTime(item.end);
+  }
   async function trackUsage(device,item,invoker){
     const action=item.started_at?'return':'start',label=item.started_at?'归还设备':'开始使用';
     if(!await mayReplace(invoker)||current!==device)return;
-    const question=device.code+' · '+device.name+'，预约 '+displayTime(item.start)+'。'+
+    const question=appointmentLabel(device,item)+'。'+
       (item.started_at?'将以当前时间结束使用并释放剩余时段。':'将以当前时间登记使用。此操作只记录本机台账。');
     if(!await confirmWorkspaceAction(page,label,question,invoker)||current!==device)return;
     await run(async()=>{
@@ -267,7 +289,7 @@ export function mountEquipment(){
             if(!await mayReplace(event.currentTarget))return;
             booking=item;dirty=false;
             element('equipment-booking-action-form').reset();element('equipment-booking-action-form').hidden=false;
-            element('equipment-booking-action-title').textContent='处理 '+displayTime(item.start)+' 的预约';
+            element('equipment-booking-action-title').textContent='处理预约 · '+appointmentLabel(current,item);
             element('equipment-actual-start').value=localInput(item.started_at||item.starts_at);
             element('equipment-actual-end').value=localInput(Date.now());
             actualVisibility();element('equipment-booking-action-form').scrollIntoView({block:'start'});
@@ -302,7 +324,8 @@ export function mountEquipment(){
     element('equipment-detail-title').tabIndex=-1;
     detail.querySelector('.eq-miniature').replaceChildren(equipmentThumbnail(device.name));
     markCurrentDevice();
-    element('equipment-detail-summary').textContent=[device.location||'位置未登记',device.status==='available'?'开放预约':statuses[device.status],window.desktopLab?.demo?'模拟设备 · 本机时间':device.workspace+' · 本机时间'].join('   ·   ');
+    const availability=activeUse()?'使用中 · 待归还':device.status==='available'?'开放预约':statuses[device.status];
+    element('equipment-detail-summary').textContent=[device.location||'位置未登记',availability,window.desktopLab?.demo?'模拟设备 · 本机时间':device.workspace+' · 本机时间'].join('   ·   ');
     element('equipment-metadata').textContent=`型号：${device.model||'未填写'}\n序列号：${device.serial||'未填写'}\n位置：${device.location||'未填写'}\n说明：${device.notes}`;
     element('equipment-manage-form').reset();element('equipment-manage-form').hidden=device.role!=='owner';
     for(const key of ['name','model','serial','location','notes'])element('equipment-edit-'+key).value=device[key];
@@ -393,7 +416,11 @@ export function mountEquipment(){
   element('equipment-week-today').onclick=()=>{week.value=dateKey(Date.now());renderBookings();};
   week.onchange=renderBookings;bookingState.onchange=renderBookings;
   element('equipment-booking-action').onchange=actualVisibility;element('equipment-booking-action-form').onsubmit=event=>run.submit(event,async()=>{const action=element('equipment-booking-action').value;const device=current,appointment=booking,reason=element('equipment-booking-reason').value;
-    if(action==='cancel'&&!await confirmWorkspaceAction(page,'取消预约','预约时段将在台账中释放，取消原因保留在历史里。'))return;
+    if(!appointment||!device?.bookings.includes(appointment))throw Error('设备或预约已切换，请重新选择预约。');
+    if(action==='cancel'){
+      const warning=appointment.started_at?'已经登记开始。正常结束使用请选“归还设备”。仅在误登记时取消。':'此时段将被释放，取消原因保留在历史中。';
+      if(!await confirmWorkspaceAction(page,'取消预约',appointmentLabel(device,appointment)+'。'+warning))return;
+    }
     if(current!==device||booking!==appointment)return;
     await after(await request('/api/equipment/booking-action',{id:device.id,revision:device.revision,booking_id:appointment.id,booking_revision:appointment.revision,action,reason,...action==='complete'?{actual_start:utcInput('equipment-actual-start'),actual_end:utcInput('equipment-actual-end')}:{}}));status('预约处理已记录，没有覆盖原用途或时段。');});
   element('equipment-detail-refresh').onclick=async event=>{if(await mayReplace(event.currentTarget))run(()=>loadDevice(current.id));};element('equipment-export').onclick=()=>run(async()=>{const archive=await request('/api/equipment/archive',{id:current.id});saveBlob(new Blob([JSON.stringify(archive,null,2)],{type:'application/json'}),'ColorLens-equipment-'+current.id+'.json');status('已主动导出单设备 JSON；不是全空间备份或仪器原始日志。');});page.addEventListener('input',event=>{if(event.target.closest('form'))dirty=true;});window.addEventListener('beforeunload',event=>{if(dirty||page.inert){event.preventDefault();event.returnValue='';}});return {open,mayReplace};

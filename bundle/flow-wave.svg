@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="134" viewBox="0 0 740 134" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2=".2">
+      <stop stop-color="#00b8bb" stop-opacity="0"/><stop offset=".3" stop-color="#04bdac"/><stop offset=".57" stop-color="#42a2db"/><stop offset=".82" stop-color="#9174e0"/><stop offset="1" stop-color="#8269ee" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="aqua" x2="0" y2="1"><stop stop-color="#b1fff2"/><stop offset="1" stop-color="#479ad4" stop-opacity="0"/></linearGradient>
+  </defs>
+  <path d="M0 120Q155 -48 292 62T656 -2V134H0" fill="url(#aqua)" opacity=".42"/>
+  <g fill="none" stroke="url(#beam)" stroke-width=".95" opacity=".68">
+    <path d="M-8 93 Q115 95 215 47 T437 50 T738 -4"/>
+    <path d="M-8 96 Q115 89 215 48.9 T437 47.4 T738 1"/>
+    <path d="M-8 99 Q115 83 215 50.8 T437 44.8 T738 6"/>
+    <path d="M-8 102 Q115 77 215 52.7 T437 42.2 T738 11"/>
+    <path d="M-8 105 Q115 71 215 54.6 T437 39.6 T738 16"/>
+    <path d="M-8 108 Q115 65 215 56.5 T437 37 T738 21"/>
+    <path d="M-8 111 Q115 59 215 58.4 T437 34.4 T738 26"/>
+    <path d="M-8 114 Q115 53 215 60.3 T437 31.8 T738 31"/>
+    <path d="M-8 117 Q115 47 215 62.2 T437 29.2 T738 36"/>
+    <path d="M-8 120 Q115 41 215 64.1 T437 26.599999999999998 T738 41"/>
+    <path d="M-8 123 Q115 35 215 66 T437 24 T738 46"/>
+    <path d="M-8 126 Q115 29 215 67.9 T437 21.4 T738 51"/>
+    <path d="M-8 129 Q115 23 215 69.8 T437 18.799999999999997 T738 56"/>
+    <path d="M-8 132 Q115 17 215 71.7 T437 16.199999999999996 T738 61"/>
+    <path d="M-8 135 Q115 11 215 73.6 T437 13.600000000000001 T738 66"/>
+    <path d="M-8 138 Q115 5 215 75.5 T437 11 T738 71"/>
+  </g>
+</svg>

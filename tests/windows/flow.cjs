@@ -10,7 +10,9 @@ async function run(){
  console.log(out);
  log.exe=digest(exe);if(process.env.CL_FLOW_DEV!=='1')log.asar=digest(path.join(path.dirname(exe),'resources/app.asar'));
  const {openWorkspace}=await import('../../shell/workspace.mjs');
- const db=path.join(profile,'Lab','workspace.sqlite');fs.mkdirSync(path.dirname(db),{recursive:true});
+ const db=path.join(profile,'Lab','workspace.sqlite');
+ const {preparePreview}=await import('../../shell/preview-lab.mjs');
+ assert.equal(await preparePreview(profile,false),true);
  let ws=openWorkspace(db);
  const api=async(route,payload)=>{
    const r=await ws.handle(new Request('colorlens://local/api/'+route,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{}));
@@ -187,6 +189,13 @@ async function run(){
     await click('#equipment-week-prev');
     await click('[data-use=start]');await click('#note-action-confirm');
     await p.waitForSelector('[data-use=return]');await shot('08-use');
+    const activeBooking=await p.locator('.equipment-booking:has([data-use=return])').getAttribute('data-booking-id');
+    assert(activeBooking);
+    await click('#equipment-week-next');
+    assert.equal(await p.locator('[data-use=return]').count(),0);
+    await click('#equipment-see-agenda');
+    assert.equal(await p.locator('.equipment-booking:has([data-use=return])').getAttribute('data-booking-id'),activeBooking);
+    assert.match(await p.innerText('#equipment-detail-summary'),/待归还/);
     await click('[data-use=return]');await click('#note-action-confirm');
     await wait(()=>document.querySelector('.equipment-booking')?.innerText.includes('人工记录使用'));
     step('Filter, 30 minute slot, actual start and return, planned times preserved');

@@ -111,6 +111,7 @@ function calendar(t,record,initial=clock){
     return {dataset,value:'',children:[],selectedOptions:[],hidden:false,
       classList:{toggle:(name,on)=>on?flags.add(name):flags.delete(name),contains:name=>flags.has(name)},
       setAttribute(name,value){this[name]=value;},
+      getAttribute(name){return this[name]??null;},
       append(child){this.children.push(child);},
       replaceChildren(...children){this.children=children;},
       addEventListener(name,fn){this['on'+name]=fn;},
@@ -175,6 +176,50 @@ test('跨周 90 分钟草稿切周不丢失，保存后两侧只占相交三格�
   assert.deepEqual(schedule.read(saved),interval(at(15,9),at(15,9,30)));
 });
 
+test('切周和此刻不能提交当前周看不到的时段，原时段、用途与实验均可找回',t=>{
+  const d=device(),{get,schedule,cell}=calendar(t,d);
+  const save=get('book-save'),back=get('book-return-week'),purpose=get('book-purpose'),entry=get('book-entry');
+  for(const [offset,other] of [[1,1],[9,0]]){
+    const from=at(offset,9);
+    assert.equal(schedule.choose(from),true);
+    purpose.value='模拟用途';
+    entry.value='sim-entry';
+    get(other?'schedule-week-1':'schedule-now').onclick();
+    assert.equal(save.disabled,true);
+    assert.throws(()=>schedule.read(d),/不在当前周/);
+    assert.equal(back.hidden,false);
+    assert.ok(get('book-date').textContent.includes(dateKey(from)));
+    back.onclick();
+    assert.equal(back.hidden,true);
+    assert.equal(cell(from)['aria-pressed'],'true');
+    assert.equal(purpose.value,'模拟用途');
+    assert.equal(entry.value,'sim-entry');
+    assert.deepEqual(schedule.read(d),interval(from,from+30*minute));
+  }
+  get('schedule-week-0').onclick();
+  assert.equal(save.disabled,true);
+  assert.equal(schedule.choose(at(1,14)),true);
+  assert.deepEqual(schedule.read(d),interval(at(1,14),at(1,14,30)));
+  // A booking ending exactly at the boundary occupies no part of the second week.
+  assert.equal(schedule.choose(at(6,23,30)),true);
+  get('schedule-week-1').onclick();
+  assert.throws(()=>schedule.read(d),/不在当前周/);
+  get('book-free').onclick();
+  assert.equal(back.hidden,true);
+  assert.deepEqual(schedule.read(d),interval(at(6,23,30),at(7)));
+  get('book-free').onclick();
+  assert.equal(save.disabled,true);
+});
+
+test('周历计时器还未刷新时跨日提交，先核对更新的日期范围',t=>{
+  const d=device(),from=at(2,10);
+  const {schedule}=calendar(t,d,at(1)-5000);
+  assert.equal(schedule.choose(from),true);
+  t.mock.timers.setTime(at(1)+1000);
+  assert.throws(()=>schedule.read(d),/日期已变更/);
+  assert.deepEqual(schedule.read(d),interval(from,from+30*minute));
+});
+
 test('跨零时后原第 2 周首日进入第 1 周，草稿保留，提交时再次校时',t=>{
   const d=device(),from=at(7,9),to=at(7,9,30);
   const {get,schedule,cell}=calendar(t,d,at(1)-15000);
@@ -182,6 +227,8 @@ test('跨零时后原第 2 周首日进入第 1 周，草稿保留，提交时�
   assert.equal(get('schedule').dataset.weekIndex,'1');
   t.mock.timers.tick(30000);
   assert.equal(cell(from),undefined);
+  assert.equal(get('book-save').disabled,true);
+  assert.throws(()=>schedule.read(d),/不在当前周/);
   assert.ok(cell(at(14,9)));
   get('schedule-week-0').onclick();
   assert.equal(cell(at(0)),undefined);

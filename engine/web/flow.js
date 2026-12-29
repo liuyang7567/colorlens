@@ -77,7 +77,8 @@
     const phase=view()==='project-workbench'?(project().hasDirtyInput()?'pending':'local'):
       view()==='plate-review'?(plate?.busy?'working':plate?.dirty?'pending':'local'):
       view()==='notebook'&&book().getEntry()?state.dataset.phase:'local';
-    const text={working:'处理中',pending:'未保存',saved:'已保存',error:'保存失败',local:'隔离预览'}[phase]||'隔离预览';
+    const isolated=window.desktopLab?.demo?'模拟体验':'隔离预览';
+    const text={working:'处理中',pending:'未保存',saved:'已保存',error:'保存失败',local:isolated}[phase]||isolated;
     if(output.textContent!==text)output.textContent=text;
     output.dataset.phase=phase;
     output.title=phase==='local'?'独立本机资料库 · 仅用于试用':view()==='notebook'?state.textContent:text;
@@ -219,6 +220,10 @@
     }catch(e){if(seq===token){if(editor)$('flow-record').replaceChildren(action('重新读取实验关联',sync));message(e)}}
   }
   function mount(){
+    if(window.desktopLab?.demo){
+      root.dataset.previewLab='demo';
+      document.title='镜析 ColorLens 3 · Flow 隔离预览 4 · 模拟体验';
+    }
     const top=document.querySelector('.topbar');
     const trigger=action('',choose,'flow-select');trigger.id='flow-select';
     trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-keyshortcuts','Control+K');

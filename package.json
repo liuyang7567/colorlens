@@ -1,7 +1,7 @@
 {
   "name": "colorlens-desktop",
-  "productName": "镜析 ColorLens · Flow 预览 3",
-  "version": "3.0.0-preview.3",
+  "productName": "镜析 ColorLens · Flow 预览 4",
+  "version": "3.0.0-preview.4",
   "private": true,
   "description": "镜析 ColorLens · 图像显色分析与科研实验工作台（Windows 桌面版）",
   "main": "shell/main.cjs",
@@ -17,8 +17,8 @@
     "electron-builder": "26.15.3"
   },
   "build": {
-    "appId": "cn.colorlens.desktop.flowpreview3",
-    "productName": "镜析 ColorLens · Flow 预览 3",
+    "appId": "cn.colorlens.desktop.flowpreview4",
+    "productName": "镜析 ColorLens · Flow 预览 4",
     "copyright": "ColorLens Desktop",
     "artifactName": "ColorLens-Setup-${version}-win64.${ext}",
     "asar": true,
@@ -28,7 +28,7 @@
       "nsis": "1.2.1"
     },
     "directories": {
-      "output": "release-flow-p3",
+      "output": "release-flow-p4",
       "buildResources": "assets"
     },
     "files": [
@@ -56,7 +56,7 @@
           ]
         }
       ],
-      "executableName": "ColorLens-Flow-P3",
+      "executableName": "ColorLens-Flow-P4",
       "icon": "assets/icon.ico",
       "signAndEditExecutable": true,
       "signExecutable": false
@@ -68,7 +68,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "镜析 ColorLens · Flow 预览 3",
+      "shortcutName": "镜析 ColorLens · Flow 预览 4",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "installerLanguages": [

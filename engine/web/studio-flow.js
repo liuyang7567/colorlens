@@ -53,6 +53,16 @@
     const part=el('section','st-part'),head=el('header','st-head');
     head.append(el('h2','',title));part.append(head);return [part,head];
   }
+  // Keep labels and circular markers at a legible pixel size even on ultrawide displays.
+  const chartSize=new ResizeObserver(([item])=>{
+    const {width,height}=item.contentRect;
+    if(!width||!height)return;
+    const svg=item.target;
+    for(const t of svg.querySelectorAll('text,circle')){
+      const x=t.getAttribute('x')||t.getAttribute('cx'),y=t.getAttribute('y')||t.getAttribute('cy');
+      t.setAttribute('transform','translate('+x+' '+y+') scale('+(696/width)+' '+(154/height)+') translate(-'+x+' -'+y+')');
+    }
+  });
   function drawChart(rows,sampleMap){
     const [s,h]=section('实验动态');
     const range=el('div','st-range');
@@ -98,6 +108,7 @@
     }
     // The only interpolated values are numeric counts, ISO calendar days and local constants.
     graph.innerHTML=markup;
+    chartSize.disconnect();chartSize.observe(graph);
     const caption=el('small','st-chart-help','按实验日期统计，关联样本总数已去重');
     legend.append(caption);
     s.append(legend,graph);s.classList.add('st-chart');return s;
@@ -215,6 +226,8 @@
       shortcut('照片读数','photo',photo);
       shortcut('排板与复核','grid',id=>window.ColorLensPlateReview.open({entryId:id}));
       shortcut('仪器分析','graph',id=>enterInstrument(id));
+      const reserve=action('预约仪器',()=>book().openPage('equipment'),'calendar');
+      reserve.id='st-reserve';tools.append(reserve);
       hero.append(body,tools);
     }else{
       title.append(el('h3','',rows.length?'当前实验都已完成':'从第一条实验开始'),el('p','','使用专项模板建立记录，或新建一条自由笔记。'));
@@ -234,7 +247,10 @@
       const trigger=el('strong','',r.title);
       item.dataset.entryId=r.id;
       item.title=[r.title,r.template||'自由笔记',status,short(r.id)].join(' · ');
-      item.append(symbol,trigger,el('span','st-tag',r.template?.replace(/(实验)?记录$/,'')||'自由笔记'),el('span','st-chip',label),
+      const subject=el('span','st-subject');
+      subject.append(trigger);
+      if(status!==label)subject.append(el('small',r.status==='complete'?'st-done':'st-ongoing',status));
+      item.append(symbol,subject,el('span','st-tag',r.template?.replace(/(实验)?记录$/,'')||'自由笔记'),el('span','st-chip',label),
         el('time','',(stampDate.toDateString()===new Date().toDateString()?'今天 ':stampDate.toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})+' ')+stamp(r.updated_at)),icon('next'));
       recent.append(item);
     }
@@ -382,6 +398,9 @@
   }
   function init(){
     const bar=el("div","st-bar");
+    const title=document.querySelector('#notebook-dashboard .notebook-heading>div:first-child');
+    const seal=el('span','p4-seal');seal.setAttribute('aria-hidden','true');
+    seal.append(icon('pulse'));title.prepend(seal);
     $("flow-select").before(bar);bar.append($("flow-select"),$("flow-status"),$("flow-glasses"));
     const strip=el('div','st-binding');strip.id='studio-binding';strip.hidden=true;$('analysis-context').after(strip);
     const mark=el('div','st-spectrum');mark.setAttribute('aria-hidden','true');document.body.prepend(mark);

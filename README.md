@@ -1,12 +1,14 @@
-# 镜析 ColorLens · Flow 预览 3
+# 镜析 ColorLens · Flow 预览 4
 
-Windows x64 隔离预览工程，版本 `3.0.0-preview.3`，应用标识 `cn.colorlens.desktop.flowpreview3`。本分支只用于本轮非眼镜功能、科研工作台界面优化和跨系统联动验收，正式基线仍为 Windows V2.5.0。
+Windows x64 隔离预览工程，版本 `3.0.0-preview.4`，应用标识 `cn.colorlens.desktop.flowpreview4`。本分支只用于本轮非眼镜功能、科研工作台界面优化和跨系统联动验收，正式基线仍为 Windows V2.5.0。
 
 ## 本轮交付范围
 
 - 科研工作台真实看板与联动，包含范围筛选、最近记录、7/14/30 天实验与去重样本趋势、冻存盒位与来源实验往返。
 - 专项模板、独立模板新建、七类版本化补记、批量观察与事件版本历史。
 - 样本与冻存、批量建档、库存与设备预约等本机台账联动。
+- 在“设备与预约”中选择五台虚构仪器。按两周周历选取半小时格，检查冲突、关联实验、确认预约，再试用开始、归还或取消。
+- 在“排板与复核”中逐孔检查模拟板，支持 96 孔与 384 孔、跳到下个待复核、样本定位和修订历史。
 - 离线照片数字与手写读数识别、逐格人工核对、OD/ELISA/qPCR 填表。
 - 原图与逐格记录留痕、归档绑定、重启回读和损坏校验。
 - P02/P06 事件专项字段、事件筛选、日期范围复盘及旧预览失效。
@@ -16,8 +18,9 @@ Windows x64 隔离预览工程，版本 `3.0.0-preview.3`，应用标识 `cn.col
 
 ## 数据隔离
 
-- 默认用户目录为 `%APPDATA%\ColorLensFlowPreview3-P3`。
-- 默认实验库为 `%APPDATA%\ColorLensFlowPreview3-P3\Lab\workspace.sqlite`。
+- 双击预览程序，首次在独立目录 `%APPDATA%\ColorLensFlowPreview3-P4-Demo` 生成虚构的体验库。内有五台仪器、两周内的示例预约和可逐孔复核的示例板。
+- 用 `--blank-lab` 打开独立空白模式，目录为 `%APPDATA%\ColorLensFlowPreview3-P4`。两个入口均不会向已有实验库追加示例。显式指定测试目录时需附加 `--colorlens-demo` 才创建模拟库。
+- 两种模式的本机库均为各自目录内的 `Lab\workspace.sqlite`。不要录入正式数据。
 - 与正式版 V2.5.0 及旧 Flow 预览目录分开保存。不会自动迁移正式库。
 - 预览版不连接生产数据库、外部模型或遥测服务。所有测试使用虚构模拟数据。
 - 界面和部分输出仍明确标注模拟或开发范围，不能作为临床或真实测量结论使用。
@@ -29,10 +32,10 @@ npm.cmd run ui
 npm.cmd test
 node --test engine/tests/*.test.mjs
 npm.cmd run build:dir
-node scripts/verify.mjs > ..\evidence\asar-manifest.json
+node scripts/verify.mjs > ..\evidence\asar-manifest-p4.json
 ```
 
-免安装程序输出到 `release-flow-p3/win-unpacked/ColorLens-Flow-P3.exe`。打包文件来自 `package.json` 的静态白名单，`scripts/verify.mjs` 会核对 ASAR 内每个文件与工作树、身份字段及禁用路径。
+免安装程序输出到 `release-flow-p4/win-unpacked/ColorLens-Flow-P4.exe`。打包文件来自 `package.json` 的静态白名单，`scripts/verify.mjs` 会核对 ASAR 内每个文件与工作树、身份字段及禁用路径。
 
 窗口回归脚本位于 `tests/windows`。Playwright 路径写入 `NODE_PATH`，开发版设置 `CL_FLOW_DEV=1`，成品版设置 `CL_FLOW_DEV=0` 与绝对 `CL_EXE`。脚本只控制自己启动的隔离 Electron 进程，使用临时 profile 和离线开关。
 
