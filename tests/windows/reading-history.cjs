@@ -6,7 +6,6 @@
 // Only the Electron process spawned by window.cjs is controlled. All data is fictional.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 
@@ -14,12 +13,23 @@ const root = path.resolve(__dirname, '../..');
 const dev = process.env.CL_FLOW_DEV === '1';
 assert(dev || (process.env.CL_EXE && path.isAbsolute(process.env.CL_EXE)), 'Use CL_FLOW_DEV=1 or an absolute CL_EXE');
 const runName = 'run-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + process.pid;
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'colorlens-reading-history-'));
+const scoped = name => {
+  const parent = path.join(root, '..', name);
+  const dir = path.join(parent, 'p4-recovery');
+  for (const item of [parent, dir]) {
+    if (!fs.existsSync(item)) fs.mkdirSync(item);
+    const stat = fs.lstatSync(item);
+    assert(stat.isDirectory() && !stat.isSymbolicLink(), item);
+  }
+  return dir;
+};
+const scratch = scoped('scratch');
+const temp = fs.mkdtempSync(path.join(scratch, 'colorlens-reading-history-'));
 const profile = path.join(temp, 'profile');
 const tempDir = path.join(temp, 'temp');
 fs.mkdirSync(tempDir);
 process.env.TMP = process.env.TEMP = tempDir;
-const out = process.env.CL_READING_HISTORY_OUT ? path.resolve(process.env.CL_READING_HISTORY_OUT) : path.join(root, 'evidence', 'reading-history-review', runName);
+const out = process.env.CL_READING_HISTORY_OUT ? path.resolve(process.env.CL_READING_HISTORY_OUT) : path.join(scoped('evidence'), runName);
 assert(!fs.existsSync(out), 'Evidence output already exists: ' + out);
 fs.mkdirSync(out, {recursive: true});
 
@@ -232,6 +242,7 @@ async function session(round, test) {
           main: (await make('模拟 · 保留更正跳过归档')).id,
           stale: (await make('模拟 · 陈旧版本')).id,
           fillFail: (await make('模拟 · 填表故障')).id,
+          retryStale: (await make('模拟 · 填表故障')).id,
           uploadRotate: (await make('模拟 · 上传文件旋转保留')).id
         };
       });
@@ -441,44 +452,99 @@ async function session(round, test) {
       report.cases.stale = {status: staleStatus, revision: staleAfter.revision, attachments: 0, inputUnchanged: true};
       step('陈旧实验版本：拒绝保留原图，表格与数据库不变', report.cases.stale);
 
-      // 6. Retain succeeds, then simulated local fill failure: original is durable, no false archive.
+      // 6. A failed render must leave an existing analyzed input entirely usable.
+      const instrumentState = () => p.evaluate(() => {
+        const get = id => document.getElementById(id);
+        return {
+          csv: get('instrument-csv').value, unit: get('instrument-unit').value,
+          filename: state.instrumentFilename, label: get('instrument-filename').textContent,
+          badge: get('instrument-source-badge').textContent, simulated: get('instrument-simulated').checked,
+          disabled: get('instrument-simulated').disabled, locked: instrumentSimulatedLocked,
+          result: state.instrumentResult, resultText: get('instrument-result').textContent,
+          status: get('od-status').textContent, saveHidden: get('od-save-result').hidden
+        };
+      });
+      const uploadCount = () => report.sessions.at(-1).writes.filter(item => item.route === '/api/files/begin').length;
+      async function failFill() {
+        await armApply(true);
+        await p.evaluate(() => {
+          const methods = window.ColorLensMethods;
+          const render = methods.renderPath;
+          methods.renderPath = () => {
+            methods.renderPath = render;
+            throw new Error('SIMULATED_FILL_FAILURE');
+          };
+        });
+        await click('#rp-apply');
+        await wait(() => document.querySelector('#rp-status')?.dataset.error === 'true' &&
+          /SIMULATED_FILL_FAILURE/.test(document.querySelector('#rp-status')?.textContent || ''));
+        assert.match(await text('#rp-status'), /原图与核对记录已保存.*原输入已保留/);
+        assert.equal(await text('#rp-apply'), '仅重试填表');
+        assert.equal(await p.isChecked('#rp-confirm'), false);
+        assert.equal(await p.isChecked('#rp-keep'), true);
+        for (const selector of ['#rp-apply', '#rp-keep', '#rp-back', '#rp-simulated', input(0, 'od'), skipped(0)])
+          assert.equal(await p.isDisabled(selector), true, selector);
+      }
       await choose(ids.fillFail);
       await openPhoto();
-      await scanDemo();
-      await armApply(true);
-      await p.evaluate(() => {
-        const methods = window.ColorLensMethods;
-        window.__qaOriginalRenderPath = methods.renderPath;
-        methods.renderPath = () => {throw new Error('SIMULATED_FILL_FAILURE');};
-      });
-      await click('#rp-apply');
-      await wait(() => document.querySelector('#rp-status')?.dataset.error === 'true' &&
-        /SIMULATED_FILL_FAILURE/.test(document.querySelector('#rp-status')?.textContent || ''));
+      await click('#rp-cancel');
+      await at(dialog).waitFor({state: 'detached'});
+      await p.fill('#instrument-csv', 'sample_id,role,well,od\nSIM-OLD,sample,A1,0.135');
+      await p.fill('#instrument-unit', 'SIM-unit');
+      await check('#instrument-simulated');
+      await click('#instrument-analyze');
+      await wait(() => !state.busy && state.instrumentResult?.simulated === true);
+      const previous = await instrumentState();
+      assert.equal(previous.saveHidden, false);
+      assert.match(previous.csv, /SIM-OLD/);
+      const uploads = uploadCount();
+      await reopenPhoto();
+      await p.selectOption('#rp-map', 'new');
+      await scanDemo({skip: [1], values: {2: '0.535'}});
+      await failFill();
       const fillFailureStatus = await text('#rp-status');
       const afterFillFailure = await entry(ids.fillFail);
       const readingsAfterFillFailure = await readings(ids.fillFail);
-      const partiallyWrittenCsv = await val('#instrument-csv');
+      assert.deepEqual(await instrumentState(), previous);
       assert.equal(afterFillFailure.revision, 2);
       assert.equal(afterFillFailure.attachments.length, 1);
       assert.equal(afterFillFailure.analyses.length, 0);
       assert.equal(readingsAfterFillFailure.items.length, 1);
       assert.deepEqual(readingsAfterFillFailure.items[0].shots, []);
-      assert.ok(partiallyWrittenCsv.includes('0.460'));
       const fillFileId = afterFillFailure.attachments[0].id;
+      const storedReview = await readingDetail(ids.fillFail, fillFileId);
+      assert.equal(storedReview.file_sha256, afterFillFailure.attachments[0].sha256);
+      assert.equal(storedReview.items[1].skip, true);
+      assert.equal(storedReview.items[2].value, '0.535');
+      assert.equal(uploadCount(), uploads + 1);
+      await shot('06-retained-but-fill-failed');
+      await check('#rp-confirm');
+      await click('#rp-apply');
+      await at(dialog).waitFor({state: 'detached'});
+      const recovered = await instrumentState();
+      assert.equal(hashText(recovered.csv), storedReview.table_sha256);
+      assert.match(recovered.csv, /0\.535/);
+      assert.doesNotMatch(recovered.csv, /SIM-OLD/);
+      assert.equal(recovered.unit, previous.unit);
+      assert.equal(recovered.simulated && recovered.locked && recovered.disabled, true);
+      assert.equal(recovered.result, null);
+      assert.equal(recovered.saveHidden, true);
+      assert.equal(uploadCount(), uploads + 1);
+      assert.deepEqual(await entry(ids.fillFail), afterFillFailure);
+      assert.deepEqual(await readingDetail(ids.fillFail, fillFileId), storedReview);
+      assert.deepEqual(await readings(ids.fillFail), readingsAfterFillFailure);
+      const references = await p.evaluate(ids => ids.map(entry_id =>
+        window.ColorLensReadingHistory.reference({...instrumentPayload(), entry_id}) || null), [ids.fillFail, ids.retryStale]);
+      assert.deepEqual(references, [fillFileId, null]);
+      await shot('06-retry-filled-once');
       report.cases.fillFailure = {
         status: fillFailureStatus, revision: afterFillFailure.revision,
         attachments: afterFillFailure.attachments.length, analyses: 0,
         readingRecords: readingsAfterFillFailure.items.length, linkedShots: 0,
-        inputPartiallyWrittenBeforeThrow: true
+        restoredPreviousResult: true, retryUploads: uploadCount() - uploads - 1,
+        tableSha256: storedReview.table_sha256, fileId: fillFileId, otherExperimentLinked: false
       };
-      await shot('06-retained-but-fill-failed');
-      await p.evaluate(() => {
-        window.ColorLensMethods.renderPath = window.__qaOriginalRenderPath;
-        delete window.__qaOriginalRenderPath;
-      });
-      await click('#rp-cancel');
-      await at(dialog).waitFor({state: 'detached'});
-      step('原图成功但填表故障：原件保留、无错误快照；发现表格已先部分写入', report.cases.fillFailure);
+      step('填表故障后恢复原表和结果，重新确认只填一次，核对记录仅关联原实验', report.cases.fillFailure);
 
       // 7. Original + table succeeded, then archive fails due to external revision change.
       await click('#instrument-analyze');
@@ -507,6 +573,35 @@ async function session(round, test) {
         readingRecordStillReadable: true, linkedShots: 0
       };
       step('归档失败：版本仅来自外部更新，不产生错误快照或错误关联', report.cases.archiveFailure);
+
+      // A same-title experiment has a distinct ticket. An intervening edit must block the retry.
+      await choose(ids.retryStale);
+      await openPhoto();
+      await scanDemo();
+      const empty = await instrumentState();
+      await failFill();
+      assert.deepEqual(await instrumentState(), empty);
+      const kept = await entry(ids.retryStale);
+      assert.equal(kept.attachments.length, 1);
+      assert.notEqual(kept.attachments[0].id, fillFileId);
+      const updated = await api('notebook/save', {id: kept.id, revision: kept.revision,
+        data: {...kept.data, body: '模拟重试前外部更新'}});
+      const beforeRetry = uploadCount();
+      await check('#rp-confirm');
+      await click('#rp-apply');
+      await wait(() => document.querySelector('#rp-confirm').disabled &&
+        /重试已失效/.test(document.querySelector('#rp-status').textContent));
+      assert.equal(await p.isDisabled('#rp-apply'), true);
+      assert.deepEqual(await instrumentState(), empty);
+      assert.equal(uploadCount(), beforeRetry);
+      assert.deepEqual(await entry(kept.id), updated);
+      assert.deepEqual(await entry(ids.fillFail), afterFailureArchive);
+      assert.deepEqual((await readings(kept.id)).items.map(item => item.file_id), [kept.attachments[0].id]);
+      await shot('06-retry-stale-version');
+      await click('#rp-cancel');
+      await at(dialog).waitFor({state: 'detached'});
+      report.cases.retryStale = {revision: updated.revision, retryUploads: 0, inputUnchanged: true};
+      step('同名实验独立留痕，版本变化后拒绝重试，原表和附件不变', report.cases.retryStale);
       save();
     });
 
@@ -666,7 +761,7 @@ async function session(round, test) {
     report.ok = true;
     report.finishedAt = new Date().toISOString();
     save();
-    console.log('PASS all isolated development-window reading-history checks');
+    console.log('PASS all isolated ' + (dev ? 'development' : 'packaged') + ' reading-history checks');
   } catch (error) {
     report.error = String(error.stack || error);
     report.finishedAt = new Date().toISOString();
@@ -675,8 +770,8 @@ async function session(round, test) {
     process.exitCode = 1;
   } finally {
     const resolvedTemp = path.resolve(temp);
-    const tmpRoot = path.resolve(os.tmpdir()) + path.sep;
-    if (resolvedTemp.startsWith(tmpRoot) && path.basename(resolvedTemp).startsWith('colorlens-reading-history-')) {
+    if (report.ok && path.dirname(resolvedTemp) === scratch && !fs.lstatSync(resolvedTemp).isSymbolicLink() &&
+        path.basename(resolvedTemp).startsWith('colorlens-reading-history-')) {
       fs.rmSync(resolvedTemp, {recursive: true, force: true});
     }
   }

@@ -247,12 +247,21 @@ async function cloudApi(path,payload,onProgress) {
     const uploadDescription=payload.comparison ? '两张原图及对照图标注' : '原图及标注图';
     if(!await window.ColorLensConfirmAction('保存到本机实验库','确认后，'+uploadDescription+'和分析结果将保存在此 Windows 用户的实验库中。'))
       throw new Error('已取消保存，照片仍在当前工作台。');
-    if(asset!==primary || (payload.comparison && referenceAsset!==reference) || window.COLORLENS.user?.id!==owner ||
-      (window.ColorLensNotebook.analysisLink().entry_id||null)!==linkedEntry)throw new Error('照片或所关联的实验已变化，请重新保存。');
+    function checkOwner(){
+      const link=window.ColorLensNotebook.analysisLink();
+      if(session!==photoSession || asset!==primary || (payload.comparison && referenceAsset!==reference) ||
+        window.COLORLENS.user?.id!==owner || (link.entry_id||null)!==linkedEntry ||
+        (linkedEntry && link.entry_revision!==payload.entry_revision))
+        throw new Error('照片或所关联的实验已变化，请重新保存。');
+    }
+    checkOwner();
     const previous=primary.pendingPhotoSave;
-    let pending=previous?.owner===owner&&previous?.linkedEntry===linkedEntry?previous:null;
+    const experimentKey=JSON.stringify([payload.experiment.name,payload.experiment.date]);
+    let pending=previous&&previous.owner===owner&&previous.linkedEntry===linkedEntry&&
+      (linkedEntry||previous.experimentKey===experimentKey)?previous:null;
     const intent=JSON.stringify({...payload,entry_revision:undefined});
     async function saveSnapshot(){
+      checkOwner();
       onProgress?.('正在保存分析快照…');
       const data=pending.request;
       let saved;
@@ -261,6 +270,7 @@ async function cloudApi(path,payload,onProgress) {
         if(error.status>=400&&error.status<500&&error.status!==408)pending.request=null;
         throw error;
       }
+      checkOwner();
       primary.attachment_id=data.original_attachment_id;
       if(reference)reference.attachment_id=data.reference_attachment_id;
       delete primary.pendingPhotoSave;
@@ -269,26 +279,33 @@ async function cloudApi(path,payload,onProgress) {
     if(pending?.request&&pending.intent===intent)return saveSnapshot();
     onProgress?.('正在准备照片和标注图…');
     const result=await cloudApi('/api/analyze',payload);
+    checkOwner();
     const {annotation:annotated,thumbnail}=await window.ColorLensAnnotatedImage();
     if(!annotated)throw new Error('标注图生成失败。');
+    checkOwner();
     const entryId=linkedEntry||pending?.entryId;
     let entry=entryId ? await request('/api/notebook/entry/'+entryId) :
-      await request('/api/notebook/create',{data:{title:payload.experiment.name,tags:result.simulated?['模拟数据']:[]}});
-    if(linkedEntry&&entry.revision!==payload.entry_revision){
+      await request('/api/notebook/create',{data:{title:payload.experiment.name,date:payload.experiment.date,tags:result.simulated?['模拟数据']:[]}});
+    if((entryId&&entry.id!==entryId)||entry.deleted||entry.data.status!=='draft')
+      throw new Error('实验已变化或无法编辑。请核对原实验。');
+    if(entryId&&entry.revision!==(linkedEntry?payload.entry_revision:pending.revision)){
       const matchesUpload=pending?.uploadId&&entry.revision===pending.revision+1&&
-        entry.attachments.some(item=>item.id===pending.uploadId);
+        entry.attachments.some(item=>item.id===pending.uploadId&&item.entry_id===entry.id&&item.sha256===pending.uploadHash);
       if(!pending||pending.sourceRevision!==payload.entry_revision||(entry.revision!==pending.revision&&!matchesUpload)){
         throw new Error('实验已在其他窗口更新。请核对最新实验，当前照片和测量结果仍在此页。');
       }
     }
-    pending={owner,linkedEntry,entryId:entry.id,sourceRevision:payload.entry_revision,revision:entry.revision,intent};
+    pending={owner,linkedEntry,experimentKey,entryId:entry.id,sourceRevision:payload.entry_revision,revision:entry.revision,intent};
     primary.pendingPhotoSave=pending;
     async function retain(filename,bytes,hash,label) {
-      const existing=entry.attachments.find(item=>item.sha256===hash && /\.(jpe?g|png|webp)$/i.test(item.filename));
+      checkOwner();
+      const existing=entry.attachments.find(item=>item.entry_id===entry.id && item.sha256===hash && /\.(jpe?g|png|webp)$/i.test(item.filename));
       if(existing) return existing.id;
       onProgress?.('正在写入'+label+'…',0,bytes.length);
       const uploaded=await uploadFile(entry,filename,bytes,(sent,total,id)=>{
+        checkOwner();
         pending.uploadId=id;
+        pending.uploadHash=hash;
         onProgress?.(sent===total?label+'已写入，正在校验…':'正在写入'+label+'…',sent,total);
       });
       entry=uploaded.entry;
@@ -301,7 +318,8 @@ async function cloudApi(path,payload,onProgress) {
       ? await retain(reference.image.filename,reference.bytes,reference.image.sha256,'参考原图') : null;
     const annotatedBytes=new Uint8Array(await annotated.arrayBuffer());
     const annotatedId=await retain('annotated-'+Date.now()+'.png',annotatedBytes,await sha(annotatedBytes),'标注图');
-    pending.request={...payload,entry_id:entry.id,entry_revision:entry.revision,save_id:crypto.randomUUID().replaceAll('-',''),result,
+    pending.request={...payload,experiment:{...payload.experiment,date:payload.experiment.date||entry.data.date},
+      entry_id:entry.id,entry_revision:entry.revision,save_id:crypto.randomUUID().replaceAll('-',''),result,
       ...thumbnail?.length<=12000 ? {thumbnail} : {},
       original_attachment_id:originalId,annotated_attachment_id:annotatedId,
       ...(referenceId ? {reference_attachment_id:referenceId} : {})};
@@ -358,12 +376,85 @@ function switchPhotoSession(lesson) {
   ({asset,referenceAsset}=next);
   inLesson=lesson;
 }
+// A review is identified by its upload ticket. Equal pixels and even an equal
+// output table can have different skipped cells, corrections or source geometry.
+async function verifyReading(entryId,file,review,csv){
+  const detail=await request('/api/flow/readings?entry='+entryId+'&file='+file.id);
+  if(detail.file_sha256!==file.sha256||detail.table_sha256!==await sha(csv)||
+    !['method','column','assay','simulated','hand','width','height','rotation','rows','cols']
+      .every(key=>detail[key]===review[key]))return false;
+  return detail.points?.length===review.points.length&&review.points.every(({x,y},i)=>
+    detail.points[i]?.x===x&&detail.points[i]?.y===y)&&
+    detail.items?.length===review.items.length&&review.items.every((item,i)=>{
+      const saved=detail.items[i];
+      return saved&&['well','skip','reviewed'].every(key=>saved[key]===item[key])&&
+        ['flag','candidate','previous','sample'].every(key=>saved[key]===(item[key]??''))&&
+        saved.value===(item.skip?'':item.value)&&saved.row===(item.skip?null:item.row);
+    });
+}
+
+// Keep an uncertain finish only for this open File/Blob. If the first readback
+// also fails, a second confirmation must reconcile the ticket before re-uploading.
+const pendingReadings=new WeakMap();
 async function keepReading(entry,file,review,csv){
+  const session=photoSession,owner=window.COLORLENS.user?.id;
+  function checkOwner(){
+    const link=window.ColorLensNotebook.analysisLink();
+    if(inLesson||session!==photoSession||window.COLORLENS.user?.id!==owner||
+       link.entry_id!==entry.id||link.entry_revision!==entry.revision)
+      throw new Error('工作区或实验已切换，未填表。请回原实验核对保存状态。');
+  }
+  checkOwner();
   const bytes=new Uint8Array(await file.arrayBuffer());
   const name=(file.name||'SIMULATED-reading.png');
-  return uploadFile(entry,name,bytes,null,{...review,entry_id:entry.id,table_sha256:await sha(csv)});
+  const record={...review,entry_id:entry.id,table_sha256:await sha(csv)};
+  async function reconcile(id){
+    checkOwner();
+    const saved=await request('/api/notebook/entry/'+entry.id);
+    checkOwner();
+    const attachment=saved.attachments.find(item=>item.id===id&&item.entry_id===entry.id);
+    if(saved.id===entry.id&&!saved.deleted&&saved.data.status==='draft'){
+      if(!attachment&&saved.revision===entry.revision){
+        pendingReadings.delete(file);
+        return null;
+      }
+      if(attachment&&saved.revision===entry.revision+1&&attachment.sha256===await sha(bytes)){
+        checkOwner();
+        const matches=await verifyReading(entry.id,attachment,review,csv);
+        checkOwner();
+        if(matches){
+          pendingReadings.delete(file);
+          return {entry:saved,file:attachment};
+        }
+      }
+    }
+    throw new Error('原图、实验版本或核对记录不一致，未填表。请回到原实验核对。');
+  }
+  let uploadId,finishing=false;
+  checkOwner();
+  const prior=pendingReadings.get(file);
+  if(prior&&prior.owner===owner&&prior.session===session&&prior.entry===entry){
+    const saved=await reconcile(prior.id);
+    if(saved)return saved;
+  }
+  let saved;
+  try {
+    saved=await uploadFile(entry,name,bytes,(sent,total,id)=>{
+      checkOwner();
+      uploadId=id;
+      finishing=sent===total;
+    },record);
+  } catch(error) {
+    if(!finishing||!uploadId||(error.status>=400&&error.status<500&&error.status!==408))throw error;
+    pendingReadings.set(file,{owner,session,entry,id:uploadId});
+    const recovered=await reconcile(uploadId);
+    if(!recovered)throw error;
+    return recovered;
+  }
+  checkOwner();
+  return saved;
 }
-window.ColorLensCloud={keepReading,previewValues,ready,api:cloudApi,download,notebookDataMatches,mountChartInspection,switchPhotoSession};
+window.ColorLensCloud={keepReading,verifyReading,previewValues,ready,api:cloudApi,download,notebookDataMatches,mountChartInspection,switchPhotoSession};
 
 document.addEventListener('DOMContentLoaded',()=>{
   document.querySelector('.topbar-right').prepend(motionButton());

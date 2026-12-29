@@ -131,7 +131,9 @@ test('非眼镜业务对象在旧请求拒绝、排板保存和隔离备份回�
     const eventId=eventResponse.events.at(-1)?.id||eventResponse.detail?.events?.at(-1)?.id;
     assert.ok(eventId);
     const latest=await api(workspace,'/api/project-workbench/project/detail',{id:projectId});
-    const savedReview=await api(workspace,'/api/project-workbench/review/save',{project_id:projectId,project_revision:latest.project.revision,entry_ids:[entryA.id],individual_ids:[individualId],event_ids:[eventId]});
+    const selection={project_id:projectId,project_revision:latest.project.revision,entry_ids:[entryA.id],individual_ids:[individualId],event_ids:[eventId]};
+    const {sources}=await api(workspace,'/api/project-workbench/review/preview',selection);
+    const savedReview=await api(workspace,'/api/project-workbench/review/save',{...selection,sources});
     assert.equal(savedReview.review.project_id,projectId);
     await expectStatus(workspace,'/api/project-workbench/project/link-entry',{project_id:projectId,revision:staleProjectRevision,entry_id:entryB.id,action:'link'},409);
 

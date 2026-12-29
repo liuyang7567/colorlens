@@ -88,7 +88,8 @@ test('同一批逐个保存三种结果、独立备注及实际时间，未选�
     const snapshot=f.db.prepare('SELECT snapshot FROM research_event_versions WHERE event_id=? AND revision=1').get(event.id);
     assert.deepEqual(JSON.parse(snapshot.snapshot),event);
   }
-  const saved=await api('review/save',{...f.review,event_ids:result.events.map(event=>event.id)});
+  const selection={...f.review,event_ids:result.events.map(event=>event.id)};
+  const saved=await api('review/save',{...selection,sources:(await api('review/preview',selection)).sources});
   assert.equal(saved.review.preview.events.find(event=>event.individual_id===c.id).data.safe.status,'unobserved');
   assert.doesNotMatch(JSON.stringify(saved.review.preview),/虚构异常|乙的备注|虚构正文/);
 });
@@ -315,9 +316,11 @@ test('更换复盘实验后回读与修订快照指向同一实验，提交前�
   const f=await fixture(t);
   const other=await f.makeEntry('另一份虚构实验');
   const {project}=await f.link(other,f.project);
-  const request={...f.review,project_revision:project.revision};
+  const selection={...f.review,project_revision:project.revision};
+  const request={...selection,sources:(await f.api('review/preview',selection)).sources};
   const {review}=await f.api('review/save',request);
-  const change={...request,id:review.id,revision:review.revision,entry_ids:[other.id]};
+  const next={...selection,entry_ids:[other.id]};
+  const change={...next,id:review.id,revision:review.revision,sources:(await f.api('review/preview',next)).sources};
   const updated=await f.api('review/save',change);
   assert.equal(updated.review.entry_id,other.id);
   assert.equal(updated.versions[0].snapshot.entry_id,other.id);

@@ -107,6 +107,7 @@ test('非眼镜跨页面联动保持同一对象归属并可重启回读',async(
     assert.equal(preview.preview.mode,'offline-local');
 
     const saved=await api(workspace,'/api/project-workbench/review/save',{
+      sources:preview.sources,
       project_id:projectId,
       project_revision:latestProject.project.revision,
       entry_ids:[entryA.id],

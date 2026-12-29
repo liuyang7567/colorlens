@@ -406,11 +406,16 @@ function idList(value,label,maximum=100){
   return [...new Set(value.map(item=>identifier(item)))];
 }
 
+// Preview and commit must agree on owner, project, active rows and experiment links.
+const reviewEntries=linkedEntryQuery+" AND COALESCE(json_extract(e.doc,'$.deleted'),0)=0";
+const reviewIndividuals='SELECT * FROM research_individuals WHERE owner=? AND project_id=? AND deleted=0';
+const reviewEvents='SELECT * FROM research_events WHERE owner=? AND project_id=? AND deleted=0';
+
 async function selectedRows(env,user,project,selection){
   const entryIds=idList(selection.entry_ids,'实验记录',100),individualIds=idList(selection.individual_ids,'个体',100),eventIds=idList(selection.event_ids,'个体事件',300);
-  const individuals=individualIds.length?await rows(env,`SELECT * FROM research_individuals WHERE owner=? AND project_id=? AND deleted=0 AND id IN (${individualIds.map(()=>'?').join(',')})`,user.id,project.id,...individualIds):[];
+  const individuals=individualIds.length?await rows(env,`${reviewIndividuals} AND id IN (${individualIds.map(()=>'?').join(',')})`,user.id,project.id,...individualIds):[];
   check(individuals.length===individualIds.length,'所选个体不属于当前课题。',409);
-  const events=eventIds.length?await rows(env,`SELECT * FROM research_events WHERE owner=? AND project_id=? AND deleted=0 AND id IN (${eventIds.map(()=>'?').join(',')})`,user.id,project.id,...eventIds):[];
+  const events=eventIds.length?await rows(env,`${reviewEvents} AND id IN (${eventIds.map(()=>'?').join(',')})`,user.id,project.id,...eventIds):[];
   check(events.length===eventIds.length,'所选事件不属于当前课题。',409);
   // Validate observation references without adding unselected experiments to the preview.
   const required=new Set(entryIds);
@@ -418,7 +423,7 @@ async function selectedRows(env,user,project,selection){
     const data=JSON.parse(event.data);
     if(data.source===observationSource)required.add(data.entry_id);
   }
-  const linked=required.size?await rows(env,`${linkedEntryQuery} AND COALESCE(json_extract(e.doc,'$.deleted'),0)=0
+  const linked=required.size?await rows(env,`${reviewEntries}
     AND e.id IN (SELECT value FROM json_each(?))`,user.id,project.id,JSON.stringify([...required])):[];
   check(linked.length===required.size,'只能复盘当前课题已关联且未移至回收站的实验。',409);
   const byId=new Map(linked.map(row=>[row.id,row]));
@@ -490,28 +495,38 @@ async function reviewPreview(env,user,input){
   }
   const preview=buildPreview(project,selected,now());
   if(range)preview.date_range=range;
-  // The desktop serializes workspace mutations. Pin exactly what the review UI showed.
+  // Use the same server-side version lists for the preview token and the write transaction.
   const versions=items=>items.map(row=>[row.id,row.revision]).sort(([a],[b])=>a.localeCompare(b));
-  const sources=JSON.stringify([project.id,project.revision,selection,
-    versions(selected.linked),versions(selected.individuals),versions(selected.events)]);
-  return {project,selection,preview,linked:selected.linked,sources};
+  const linked=versions(selected.linked),individuals=versions(selected.individuals),events=versions(selected.events);
+  const sources=JSON.stringify([project.id,project.revision,selection,linked,individuals,events]);
+  return {project,selection,preview,sources,linked,individuals,events};
 }
+
+function reviewGuards(env,user,{project,linked,individuals,events}){
+  const statements=[query(env,`INSERT INTO mutation_guard SELECT EXISTS(
+    SELECT 1 FROM research_projects WHERE id=? AND owner=? AND revision=? AND deleted=0)`,
+    project.id,user.id,project.revision)];
+  for(const [sql,versions] of [[reviewEntries,linked],[reviewIndividuals,individuals],[reviewEvents,events]]){
+    if(!versions.length)continue;
+    // Drive the lookup from the selected IDs, including implicit batch-observation links.
+    statements.push(query(env,`INSERT INTO mutation_guard SELECT count(*)=? FROM json_each(?) expected
+      CROSS JOIN (${sql}) actual WHERE actual.id=expected.key AND actual.revision=expected.value`,
+      versions.length,JSON.stringify(Object.fromEntries(versions)),user.id,project.id));
+  }
+  statements.push(query(env,'DELETE FROM mutation_guard'));
+  return statements;
+}
+
 async function saveReview(env,user,input){
   const prepared=await reviewPreview(env,user,input),created=now();
-  if(prepared.selection.date_range||input.sources!==undefined)check(input.sources===prepared.sources,'复盘来源已变化，请重新生成预览。',409);
-  const linkedVersions=JSON.stringify(Object.fromEntries(prepared.linked.map(row=>[row.id,row.revision])));
-  const verifyLinks=prepared.linked.length?[
-    query(env,`INSERT INTO mutation_guard SELECT count(*)=? FROM (${linkedEntryQuery}) e
-      JOIN json_each(?) expected ON e.id=expected.key AND e.revision=expected.value
-      WHERE COALESCE(json_extract(e.doc,'$.deleted'),0)=0`,prepared.linked.length,user.id,prepared.project.id,linkedVersions),
-    query(env,'DELETE FROM mutation_guard')
-  ]:[];
+  check(input.sources===prepared.sources,'复盘来源缺失或已变化，请重新生成预览。',409);
+  const verifySources=reviewGuards(env,user,prepared);
   if(input.id){
     const previous=await reviewRow(env,user,input.id);current(previous,input.revision);check(previous.project_id===prepared.project.id,'复盘记录不属于当前课题。',409);
     const review={...previous,entry_id:prepared.selection.entry_ids[0]||null,selection:JSON.stringify(prepared.selection),preview:JSON.stringify(prepared.preview),revision:previous.revision+1,updated_at:created};
     await env.DB.batch([
-      ...verifyLinks,
-      query(env,'UPDATE research_reviews SET entry_id=?,selection=?,preview=?,revision=?,updated_at=? WHERE id=? AND owner=? AND revision=?',review.entry_id,review.selection,review.preview,review.revision,review.updated_at,review.id,user.id,previous.revision),
+      ...verifySources,
+      query(env,'UPDATE research_reviews SET entry_id=?,selection=?,preview=?,revision=?,updated_at=? WHERE id=? AND owner=? AND project_id=? AND revision=?',review.entry_id,review.selection,review.preview,review.revision,review.updated_at,review.id,user.id,review.project_id,previous.revision),
       ...guard(env),
       query(env,'INSERT INTO research_review_versions VALUES(?,?,?,?,?)',review.id,user.id,review.revision,reviewSnapshot(review),review.updated_at)
     ]);
@@ -519,7 +534,7 @@ async function saveReview(env,user,input){
   }
   const review={id:uid(),owner:user.id,project_id:prepared.project.id,entry_id:prepared.selection.entry_ids[0]||null,selection:JSON.stringify(prepared.selection),preview:JSON.stringify(prepared.preview),revision:1,created_at:created,updated_at:created};
   await env.DB.batch([
-    ...verifyLinks,
+    ...verifySources,
     query(env,'INSERT INTO research_reviews VALUES(?,?,?,?,?,?,?,?,?)',review.id,review.owner,review.project_id,review.entry_id,review.selection,review.preview,1,created,created),
     query(env,'INSERT INTO research_review_versions VALUES(?,?,?,?,?)',review.id,user.id,1,reviewSnapshot(review),created)
   ]);

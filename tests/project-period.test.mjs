@@ -216,6 +216,35 @@ test('P06：日期范围严格校验、快捷范围不进日期外条目，来�
   await post(workspace,'review/save',{...legacyRequest,sources:legacyPreview.sources},409);
 });
 
+test('P06：无日期范围也须带匹配的预览来源，重新预览可续写，解除关联后历史仍可读',async t=>{
+  const {workspace,scope,entry1,entry2}=await fixture(t);
+  const request={...scope,entry_ids:[entry1.id]};
+  const {sources,preview}=await post(workspace,'review/preview',request);
+  assert.equal(preview.experiments[0].has_original_text,true);
+  await post(workspace,'/api/notebook/save',{id:entry1.id,revision:entry1.revision,data:{...entry1.data,body:''}});
+  for(const patch of [{},{date_range:{start:'',end:''}},{sources},{sources:null},{sources:''},{sources:JSON.parse(sources)}]){
+    const refusal=await post(workspace,'review/save',{...request,...patch},409);
+    assert.match(refusal.error,/重新生成预览/);
+  }
+  assert.deepEqual((await post(workspace,'review/list',scope)).reviews,[]);
+
+  const fresh=await post(workspace,'review/preview',request);
+  const {review}=await post(workspace,'review/save',{...request,sources:fresh.sources});
+  assert.equal(review.preview.experiments[0].has_original_text,false);
+  const update={...request,id:review.id,revision:review.revision};
+  await post(workspace,'review/save',update,409);
+  await post(workspace,'review/save',{...update,sources:fresh.sources,entry_ids:[entry2.id]},409);
+  const unchanged=await post(workspace,'review/detail',{id:review.id});
+  assert.deepEqual(unchanged.review,review);
+  assert.deepEqual(unchanged.versions.map(row=>row.revision),[1]);
+
+  // The workbench can save another version of an unchanged preview.
+  const next=await post(workspace,'review/save',{...update,sources:fresh.sources});
+  assert.deepEqual(next.versions.map(row=>row.revision),[2,1]);
+  await post(workspace,'project/link-entry',{project_id:scope.project_id,revision:scope.project_revision,entry_id:entry1.id,action:'unlink'});
+  assert.deepEqual(await post(workspace,'review/detail',{id:review.id}),next);
+});
+
 test('事件版本与复盘保持本机所有者隔离，越权读取不泄露快照',async t=>{
   const DB=localDatabase(':memory:'),env={DB},db=DB.raw;
   t.after(()=>DB.close());
